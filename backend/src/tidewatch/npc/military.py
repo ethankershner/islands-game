@@ -52,6 +52,7 @@ SACRIFICE_ORDER = (
     "watchtower",
 )
 MIN_WARSHIP_GUNS = 4
+SCOUT_RANGE = 14
 
 
 def _count(island: Island, btype: str) -> int:
@@ -92,7 +93,9 @@ def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
     b, home = n.balance, n.home
     out: list[tuple[int, dict[str, Any], dict[str, int], str]] = []
     at_war = bool(enemies_of(n.world, n.pid))
-    warlike = n.archetype in WARLIKE and n.vigor >= fp(0.3)
+    # Grow the economy first: peacetime military building waits for Hall L2, or a
+    # warlord fills a Hall L1 island with a Barracks and Shipyard and never grows (M5 sims).
+    warlike = n.archetype in WARLIKE and n.vigor >= fp(0.3) and home.hall_level >= 2
     free = slots_total(home, b) - slots_used(home)
 
     def add(btype: str, score: int, why: str) -> None:
@@ -121,6 +124,80 @@ def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
                     )
                 )
     return out
+
+
+def _war_candidates(n: Npc) -> list[int]:
+    """Captains this NPC could make war on: near, unprotected, not friends."""
+    w, home = n.world, n.home
+    mine = party_of(w, n.pid)
+    out = []
+    for pid, p in sorted(w.players.items()):
+        if pid == n.pid or p.state != "active" or is_protected(w, pid) or not p.home_island:
+            continue
+        their_party = party_of(w, pid)
+        if their_party == mine or allied(w, their_party, mine, w.tide):
+            continue
+        ph = w.islands.get(p.home_island)
+        if ph is None or ph.owner != pid or distance(ph.hex, home.hex) > SCOUT_RANGE:
+            continue
+        out.append(pid)
+    return out
+
+
+def _scout(n: Npc) -> None:
+    """Warlike NPCs send their Sloop to look at a neighbour before deciding on war (M5).
+
+    Under fog of war an NPC knows nothing of fleets in a rival's harbour (seen only from
+    2 hexes), so without scouting it guesses and stays cautious.
+    """
+    from tidewatch.rules.movement import is_open_sea
+
+    w, home = n.world, n.home
+    sloop = next(
+        (
+            f
+            for f in w.fleets_of(n.pid)
+            if f.name.startswith("Sloop of ") and len(f.ships) == 1 and f.battle is None
+        ),
+        None,
+    )
+    if sloop is None:
+        return
+    mem = n.memory.setdefault("scout", {})
+    target = mem.get("target")
+    if target is not None:
+        if sloop.path:
+            return  # under way
+        if sloop.docked_island == home.id or w.tide - int(mem.get("since", 0)) > 12:
+            mem.clear()  # trip done (or gone stale)
+        else:
+            n.memory.setdefault("scouted", {})[str(target)] = w.tide
+            n.submit({"type": "move", "fleet": sloop.id, "to": [{"island": home.id}]}, "scout home")
+            return
+    if sloop.docked_island != home.id or n.archetype not in (*WARLIKE, "schemer"):
+        return
+    scouted = n.memory.get("scouted", {})
+    todo = [pid for pid in _war_candidates(n) if w.tide - int(scouted.get(str(pid), -99)) > 20]
+    if not todo:
+        return
+    pid = min(
+        todo,
+        key=lambda p: (distance(w.islands[w.players[p].home_island].hex, home.hex), p),  # type: ignore[index]
+    )
+    ph = w.islands[w.players[pid].home_island]  # type: ignore[index]
+    spot = next((h for h in sorted(_ring1(ph.hex)) if is_open_sea(w, h)), None)
+    if spot is None:
+        return
+    n.submit(
+        {"type": "move", "fleet": sloop.id, "to": [list(spot)]}, f"scout {w.players[pid].name}"
+    )
+    mem.update({"target": pid, "since": w.tide})
+
+
+def _ring1(h: tuple[int, int]) -> list[tuple[int, int]]:
+    from tidewatch.hexgrid import neighbors
+
+    return neighbors(h)
 
 
 def _want(n: Npc, cost: dict[str, int]) -> None:
@@ -236,7 +313,7 @@ def plan_military(n: Npc) -> None:
     # Build warships.
     if n.vigor >= fp(0.3) and has_building(home, "shipyard") and not home.ship_queue:
         cls = "brigantine" if shipyard_level(home) >= 2 else "sloop"
-        target_ships = 2 + mul(fp(4), mul(aggression, n.vigor)) // Q
+        target_ships = 3 + mul(fp(6), mul(aggression, n.vigor)) // Q
         n_ships = sum(len(f.ships) for f in ships)
         if n_ships < target_ships:
             cost = dict(b.ships[cls].cost)
@@ -250,6 +327,9 @@ def plan_military(n: Npc) -> None:
         cap = sum(marine_capacity(f, b) for f in ships)
         have = sum(f.marines for f in ships) + home.marines + _training(home, "marine")
         _train(n, "marine", min(cap - have, max(0, home.pop // 5)))
+
+    if not enemies and n.vigor >= fp(0.3) and w.tide >= 10:
+        _scout(n)
 
     # Declare war on a weaker neighbour (or, for corsairs, a rich one).
     min_vigor = fp(0.5) if n.archetype == "warlord" else fp(0.3)
@@ -274,9 +354,11 @@ def plan_military(n: Npc) -> None:
                 score = merchants_seen(n, their_party) * 100 + len(w.islands_of(pid))
                 ok = own > fp(15)
             else:
-                theirs = enemy_power(n, their_party)
+                from tidewatch.npc.estimates import target_power
+
+                theirs = target_power(n, pid)
                 score = -theirs
-                ok = mul(theirs, fp(1.5)) < own
+                ok = mul(theirs, fp(1.1)) < own
             if ok and (best is None or (score, -pid) > best[0]):
                 best = ((score, -pid), pid)
         if best is not None and rng.chance(mul(aggression, fp(0.3))):
@@ -326,7 +408,8 @@ def plan_military(n: Npc) -> None:
             return  # repairing
         if not targets:
             return
-        if n.archetype == "corsair" and (fleet.marines < 5 or rng.chance(fp(0.5))):
+        # Without marines a warlord can't raid, so it hunts the enemy's shipping instead.
+        if fleet.marines < 5 or (n.archetype == "corsair" and rng.chance(fp(0.5))):
             _plunder(n, fleet, enemy)
             return
         target = min(targets, key=lambda i: (distance(i.hex, home.hex), i.id))

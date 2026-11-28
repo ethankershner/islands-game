@@ -23,6 +23,8 @@ estimates:                       # what NPCs believe about others (M5: intel onl
   unseen_member: 20              # assumed power of a captain whose fleets haven't been seen
   memory_tides: 12               # forget sightings this old
   trust_min_pct: 50              # ignore shared reports from captains below this reputation
+  near_home: 5                   # fleets seen this close to a target's home count as local
+  rest_of_party_pct: 15          # share of the target's faction or allies expected to help
 
 vigor:
   floor: 0.15

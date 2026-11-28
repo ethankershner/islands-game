@@ -113,3 +113,25 @@ Sims rerun on seeds 42, 7 and 1234: starvation 0, 0–8 wars, 0–6 raids, 0 sea
 - Run time is about 40–50 ms per Tide (it was 31).
 
 **Open:** the world may now be too peaceful for a war game. If friend playtests agree, give warlords a scouting behaviour (send a Sloop to look before declaring war) rather than lowering the caution.
+
+## 2026-11-28: A more warlike world under fog
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| NPC scouting | none | warlords, corsairs and schemers send their starter Sloop next to a nearby rival's home before judging it, then remember it for 20 Tides | M5 sims: fogged NPCs never saw harbour fleets, so they never felt strong enough |
+| War-target strength | the whole party's estimate | local strength (fleets seen within 5 hexes of the home, defences, a guess if unscouted) plus 15% of the rest of the party (`npc.yaml` `near_home`, `rest_of_party_pct`) | Same: every faction looked 125–380 strong, against warlords at 24 |
+| War threshold | own > 1.5x theirs | own > 1.1x theirs | Same |
+| Warlord fleet target | 2 + 4 x aggression | 3 + 6 x aggression ships | Same |
+| Peacetime Barracks and Shipyard for warlike NPCs | any Hall | Hall L2+ | Every warlord was stuck at Hall L1 for 200 Tides: military buildings filled the island before a Sawmill |
+| Warlords without marines | sail home | hunt the enemy's shipping (plunder) | Wars with nothing to do |
+
+**Result** (seeds 7, 42, 1234, 5, 6 and 8; 200 Tides):
+- Wars per seed: 0, 2, 9, 0, 4, 0. Before this pass: 0, 1, 2 on the first three.
+- Battles stay rare (0–2), and raids fell to 0 (they were 0–8). Wars start late, after warlords reach Hall L2 and have no Barracks yet.
+- Warlords now grow: the only NPCs at Hall L1 at the end are 0–4 non-warlords.
+- Gold growth is 3.9–5.7x. Starvation 0.
+
+**Open:**
+- Raids need marines, and marines need a Barracks plus arms, which warlords get late.
+- A Hall L1 Shipyard brought the stalls back, so it was not kept.
+- Next levers: start-of-war marine training, and an arms purchase priority for warlords.

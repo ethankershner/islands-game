@@ -73,7 +73,14 @@ def remember(n: Npc) -> None:
         merchants = int((r.get("mix") or {}).get("merchants", 0))
         prev = seen.setdefault(str(party), {}).get(key)
         if prev is None or int(r["tide"]) >= prev[1]:
-            seen[str(party)][key] = [report_power(n, r), int(r["tide"]), warships, merchants]
+            seen[str(party)][key] = [
+                report_power(n, r),
+                int(r["tide"]),
+                warships,
+                merchants,
+                int(r["q"]),
+                int(r["r"]),
+            ]
     for party in list(seen):
         seen[party] = {k: v for k, v in seen[party].items() if w.tide - v[1] < keep}
         if not seen[party]:
@@ -99,6 +106,37 @@ def party_power(n: Npc, party: int) -> int:
     unseen = max(0, len(members) - len(fleets))
     total += unseen * fp(_cfg(n)["unseen_member"])
     return total
+
+
+def target_power(n: Npc, pid: int) -> int:
+    """How strong one captain looks as a war target.
+
+    Local strength (fleets seen near their home, their defences, and a guess if nobody
+    has scouted them) plus a quarter of the rest of their side: friends may or may not
+    come to help.
+    """
+    from tidewatch.hexgrid import distance
+    from tidewatch.rules.diplomacy import party_of
+
+    w, b = n.world, n.balance
+    c = _cfg(n)
+    party = party_of(w, pid)
+    home_id = w.players[pid].home_island
+    home = w.islands.get(home_id) if home_id else None
+    if home is None:
+        return party_power(n, party)
+    near = sum(
+        v[0]
+        for v in seen_fleets(n, party)
+        if len(v) >= 6 and distance((v[4], v[5]), home.hex) <= int(c["near_home"])
+    )
+    scouted = n.memory.get("scouted", {}).get(str(pid))
+    fresh = scouted is not None and w.tide - int(scouted) < int(c["memory_tides"])
+    local = near + (defence_strength(home, b, w) if home.owner == pid else 0)
+    if not fresh and near == 0:
+        local += fp(c["unseen_member"])
+    rest = max(0, party_power(n, party) - local)
+    return local + rest * int(c["rest_of_party_pct"]) // 100
 
 
 def merchants_seen(n: Npc, party: int) -> int:
