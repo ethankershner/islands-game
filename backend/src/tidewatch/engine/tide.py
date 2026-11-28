@@ -16,7 +16,7 @@ from tidewatch.fixed import fmt, fp, mul
 from tidewatch.hexgrid import distance
 from tidewatch.model import World
 from tidewatch.rng import Rng
-from tidewatch.rules import bank, combat, diplomacy, freight, market
+from tidewatch.rules import bank, combat, diplomacy, freight, market, raids
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
@@ -59,6 +59,8 @@ class TideContext:
     ledgers: dict[int, IslandLedger] = field(default_factory=dict)
     market_result: market.ClearResult | None = None
     contacts: list[Any] = field(default_factory=list)
+    raids: list[Any] = field(default_factory=list)
+    blockaded: set[int] = field(default_factory=set)
     battles: list[Any] = field(default_factory=list)
     construction_spent: dict[int, int] = field(default_factory=dict)
     bank_moves: dict[int, int] = field(default_factory=dict)  # island -> treasury change
@@ -334,6 +336,28 @@ def phase_sea_combat(ctx: TideContext) -> None:
     ctx.battles = outcomes
 
 
+def phase_island_actions(ctx: TideContext) -> None:
+    """Raids, then (M3c) occupation and colonization, then blockades (docs/02 2.4)."""
+    w, b = ctx.world, ctx.balance
+    for _, fleet in sorted(w.fleets.items()):
+        m = fleet.mission
+        if not m or m.get("type") != "raid" or fleet.battle is not None:
+            continue
+        isl = w.islands.get(int(m["island"]))
+        if isl is None or fleet.hex != isl.hex or isl.owner is None:
+            continue
+        if not diplomacy.hostile(w, fleet.owner, isl.owner):
+            continue
+        if fleet.marines <= 0:
+            ctx.log.add(
+                fleet.owner, CRITICAL, f"{fleet.name}: no marines aboard to raid {isl.name}"
+            )
+            fleet.mission = None
+            continue
+        ctx.raids.append(raids.resolve_raid(w, b, fleet, isl, ctx.tide, ctx.log))
+    ctx.blockaded = raids.update_blockades(w, b, ctx.tide, ctx.log)
+
+
 def _load_unload(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
     w, b = ctx.world, ctx.balance
     fleet = w.fleets[order["fleet"]]
@@ -380,6 +404,17 @@ def phase_cargo(ctx: TideContext) -> None:
         otype = order["type"]
         if otype in ("load", "unload"):
             _load_unload(ctx, pid, order)
+        elif otype in ("embark", "disembark"):
+            fleet = w.fleets[order["fleet"]]
+            isl = w.islands[fleet.docked_island]  # type: ignore[index]
+            n = int(order["count"])
+            if otype == "embark":
+                isl.marines -= n
+                fleet.marines += n
+            else:
+                fleet.marines -= n
+                isl.marines += n
+            ctx.log.add(pid, ORDERS, f"{fleet.name}: {otype}ed {n} marines at {isl.name}")
         elif otype == "post_freight":
             collateral = order.get("collateral")
             c = freight.post(
@@ -454,7 +489,7 @@ def phase_production(ctx: TideContext) -> None:
             if isl.owner not in extra_cache:
                 extra_cache[isl.owner] = extra_islands(w, isl.owner, b)
             extra = extra_cache[isl.owner]
-        res = run_production(isl, b, extra)
+        res = run_production(isl, b, extra, ctx.tide)
         ctx.production[isl.id] = res
         if res.wasted:
             ctx.log.add(isl.owner, ECONOMY, f"{isl.name}: storage full, some goods were lost")
@@ -467,6 +502,10 @@ def phase_construction(ctx: TideContext) -> None:
             continue
         isl = w.islands[order["island"]]
         otype = order["type"]
+        if otype == "train":
+            n = raids.start_training(isl, order["unit"], int(order["count"]), b)
+            ctx.log.add(pid, ORDERS, f"{isl.name}: training {n} {order['unit']}s")
+            continue
         if otype == "build":
             p = con.enqueue_build(w, isl, order["building"])
         elif otype == "upgrade":
@@ -482,6 +521,7 @@ def phase_construction(ctx: TideContext) -> None:
         if not isl.settled or isl.owner is None:
             continue
         bank = bank_for(isl, w.players.get(isl.owner))
+        raids.advance_training(isl, ctx.log)
         before = isl.treasury + (bank.bank_gold if bank is not None else 0)
         con.advance_build_queue(isl, b, ctx.log, bank)
         con.advance_ship_queue(w, isl, b, ctx.log, bank)
@@ -634,7 +674,7 @@ PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
     3: phase_movement,
     4: _noop,
     5: phase_sea_combat,
-    6: _noop,
+    6: phase_island_actions,
     7: phase_cargo,
     8: phase_production,
     9: phase_construction,

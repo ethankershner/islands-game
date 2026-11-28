@@ -148,6 +148,7 @@ def update_population(
         island.pop += grew
 
     unpaid = island.flags.get("unpaid_upkeep_tide", -1) == tide - 1
+    ravaged = island.flags.get("ravaged_until", -1) > tide
     target = happiness_target(
         island,
         balance,
@@ -157,6 +158,13 @@ def update_population(
         unpaid_upkeep=unpaid,
         extra_islands=extra_islands,
     )
+    if ravaged:
+        target = max(0, target + int(balance.combat["raid"]["ravaged_happiness"]))
+    bc = balance.combat["blockade"]
+    blockade = island.flags.get("blockade_tides", 0) - int(bc["starve_after"]) + 1
+    if blockade > 0:
+        # Each Tide of blockade past the threshold pushes happiness down further.
+        target = max(0, target + min(8, blockade) * int(bc["happiness_per_tide"]))
     step = int(p["happiness"]["step"])
     if island.happiness < target:
         island.happiness = min(target, island.happiness + step)

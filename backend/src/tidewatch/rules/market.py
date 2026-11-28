@@ -169,6 +169,8 @@ def clear(world: World, balance: Balance, tide: int, log: EventLog) -> ClearResu
 
     for (port_id, res), orders in sorted(books.items()):
         port = world.islands[port_id]
+        if port.flags.get("blockade_tides", 0) > 0:
+            continue  # a blockade stops the port's Exchange (docs/07 7.8)
         buys = sorted(
             (o for o in orders if o.side == "buy"), key=lambda o: (-o.price, o.created_tide, o.id)
         )

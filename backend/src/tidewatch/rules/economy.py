@@ -46,7 +46,9 @@ def run_economy(world: World, balance: Balance, tide: int) -> dict[int, IslandLe
         led = IslandLedger(isl.id)
         led.commerce = commerce_income(isl, balance)
         isl.treasury += led.commerce
-        led.building_upkeep = upkeep(isl, balance)
+        led.building_upkeep = upkeep(isl, balance) + isl.soldiers * fp(
+            balance.combat["island"]["soldier_upkeep"]
+        )
         led.ship_upkeep = ships.get(isl.id, 0)
         due = led.building_upkeep + led.ship_upkeep
         led.paid = min(due, isl.treasury)

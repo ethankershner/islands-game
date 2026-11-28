@@ -30,6 +30,9 @@ Order types::
     {"type": "raid",     "fleet": 7, "island": 12}      # also "occupy", "blockade"
     {"type": "patrol",   "fleet": 7, "center": [3, -2], "radius": 3}   # also "plunder"
     {"type": "cancel_mission", "fleet": 7}
+    {"type": "train",     "island": 12, "unit": "soldier", "count": 10}   # or "marine"
+    {"type": "embark",    "fleet": 7, "count": 20}          # marines, at your own island
+    {"type": "disembark", "fleet": 7, "count": 20}
 """
 
 from __future__ import annotations
@@ -72,6 +75,9 @@ ORDER_TYPES = (
     "patrol",
     "plunder",
     "cancel_mission",
+    "train",
+    "embark",
+    "disembark",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -91,6 +97,9 @@ ORDER_PHASE = {
     "patrol": 3,
     "plunder": 3,
     "cancel_mission": 3,
+    "train": 9,
+    "embark": 7,
+    "disembark": 7,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -224,6 +233,41 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
 
     if otype in ISLAND_ORDERS:
         return _validate_island_order(world, balance, pid, order, otype)
+    if otype == "train":
+        island = _island(world, order, "island")
+        errors = con.check_owned_settled(island, pid)
+        if errors:
+            return errors
+        if not has_building(island, "barracks"):
+            return [f"{island.name} needs a Barracks to train troops"]
+        unit = _str(order, "unit")
+        if unit not in ("soldier", "marine"):
+            return ["'unit' must be 'soldier' or 'marine'"]
+        count = _int(order, "count")
+        if not 1 <= count <= 500:
+            return ["'count' must be 1 to 500"]
+        if island.storage.get("arms", 0) < fp(count):
+            return [f"training {count} {unit}s needs {count} Arms on {island.name}"]
+        if island.pop - 5 < count:
+            return [f"{island.name} doesn't have {count} people to spare"]
+        return []
+    if otype in ("embark", "disembark"):
+        fleet = _own_fleet(world, pid, order)
+        count = _int(order, "count")
+        if count <= 0:
+            return ["'count' must be positive"]
+        isl = world.islands.get(fleet.docked_island) if fleet.docked_island else None
+        if isl is None or isl.owner != pid:
+            return ["the fleet must be docked at one of your islands"]
+        if otype == "embark":
+            if isl.marines < count:
+                return [f"{isl.name} has only {isl.marines} marines ready"]
+            cap = sum(balance.ships[s.cls].marines for s in fleet.ships.values())
+            if fleet.marines + count > cap:
+                return [f"{fleet.name} can carry only {cap - fleet.marines} more marines"]
+        elif fleet.marines < count:
+            return [f"{fleet.name} carries only {fleet.marines} marines"]
+        return []
     if otype in ("declare_war", "offer_peace"):
         return _validate_diplomacy(world, pid, order, otype)
     if otype == "fleet_options" or otype in MISSION_ORDERS:
@@ -496,6 +540,9 @@ _KEEP = {
     "patrol": ("fleet", "center", "radius"),
     "plunder": ("fleet", "center", "radius"),
     "cancel_mission": ("fleet",),
+    "train": ("island", "unit", "count"),
+    "embark": ("fleet", "count"),
+    "disembark": ("fleet", "count"),
 }
 
 
