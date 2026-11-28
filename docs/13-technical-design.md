@@ -140,13 +140,13 @@ If the Tide fails, roll back to snapshot(T), log the error, notify the admin, an
 
 - **Admin page:** world status, player lookup, ledger audit, rollback to a snapshot, broadcast message, Storm override, NPC inspector (see an NPC's last decision scores and why it chose what it did).
 - **Simulation harness:** headless worlds run at accelerated Tide speed, **populated entirely by NPC Captains**. Used for balance testing and for tuning the NPC AI. Because NPCs are also the testing bots, this is built once. **Required before the first playtest.**
-- **Agent playtest harness:** the tooling for the local playtest loop, where AI agents (Claude) play as human captains (see [14](14-scope-roadmap-business.md) 14.4). It has four parts:
+- **Agent playtest harness:** the tooling for the local playtest loop, where AI agents (Claude) play as human captains (see [14](14-scope-roadmap.md) 14.4). It has four parts:
   - **Local world runner:** a command that creates a world from a seed and a config version, and advances Tides **on demand** ("advance 1 Tide", "advance to Tide 40") instead of on a clock.
   - **Player Text Interface:** a CLI and JSON API that shows **exactly what a human player would see**, and nothing more. That means the Dispatch, the fogged map, island, fleet, market, faction and message views. Orders go through the same API as the web client. This keeps agent players honest: no peeking at hidden state. It also doubles as a debugging and accessibility interface.
   - **Snapshots and branching:** save a world at any Tide and **fork** it, so the same situation can be replayed with different settings (A/B tests).
   - **Run records:** each run is saved as `playtests/run-NNN/` with its seed, config version, each agent's journal, metrics, and the final report.
 - **Balance data:** all balance tables in this GDD live in versioned data files (JSON/YAML) loaded by the engine, so they can be tuned without code changes. Every change gets an entry in a **balance changelog** that says which playtest run motivated it.
-- **Lightweight analytics:** see [14](14-scope-roadmap-business.md).
+- **Lightweight analytics:** see [14](14-scope-roadmap.md).
 
 ## 13.8 Security and privacy
 

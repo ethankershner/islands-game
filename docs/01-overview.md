@@ -18,7 +18,7 @@ Every feature should serve at least one pillar. A feature that serves none shoul
 
 - **Primary:** adults aged 25–50 who used to play deep strategy games (grand strategy, 4X, EVE Online, Diplomacy, browser strategy games like Neptune's Pride) and no longer have time for long sessions.
 - **Secondary:** social and community players who enjoy roleplay, politics and organizing (Discord-heavy groups).
-- **Realistically, at first:** a small group of friends and curious strangers. This is a free, non-commercial, experimental hobby project (see [14](14-scope-roadmap-business.md)), so it must be fun with **5 humans**. NPC Captains fill the rest of the world.
+- **Realistically, at first:** a small group of friends and curious strangers. This is a free, non-commercial, experimental hobby project (see [14](14-scope-roadmap.md)), so it must be fun with **5 humans**. NPC Captains fill the rest of the world.
 - **Not for:** players who want twitch action, constant moment-to-moment engagement, or a solo campaign.
 
 ## 1.4 Platform and session shape

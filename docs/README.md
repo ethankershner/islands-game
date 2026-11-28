@@ -25,7 +25,7 @@
 | 11 | [Players, Onboarding & Endgame](11-players-onboarding-endgame.md) | New players, protection, inactivity, Ages, long-term goals |
 | 12 | [UI / UX](12-ui-ux.md) | Screens, the Daily Dispatch, notifications, art and audio direction |
 | 13 | [Technical Design](13-technical-design.md) | Architecture, tick engine, data model, determinism, scaling, anti-cheat |
-| 14 | [Scope, Roadmap & Project Goals](14-scope-roadmap-business.md) | Hobby-project goals, MVP, milestones, health signals, risks |
+| 14 | [Scope, Roadmap & Project Goals](14-scope-roadmap.md) | Hobby-project goals, MVP, milestones, health signals, risks |
 | 15 | [Open Questions](15-open-questions.md) | Decisions made in this draft that need sign-off |
 
 Developers should read 01–02 first. **The Tide model shapes every other system.**
