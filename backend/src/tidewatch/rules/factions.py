@@ -377,6 +377,43 @@ def collect_taxes(
                 fac.treasury -= each * len(active)
 
 
+def treasury_costs(world: World, balance: Balance, log: EventLog) -> dict[int, int]:
+    """Administration upkeep and a holding fee on big treasuries: a real gold sink."""
+    tc = balance.factions["treasury"]
+    spent: dict[int, int] = {}
+    for fid, fac in sorted(world.factions.items()):
+        if fac.state != "active":
+            continue
+        due = len(fac.members) * fp(tc["upkeep_per_member"])
+        over = fac.treasury - fp(tc["holding_threshold"])
+        if over > 0:
+            due += mul(over, fp(tc["holding_fee"]))
+        paid = min(due, fac.treasury)
+        fac.treasury -= paid
+        spent[fid] = paid
+    return spent
+
+
+def favor(world: World, balance: Balance, pid: int, fp_spent: int, log: EventLog) -> int:
+    """Cash in FP for treasury gold (a minimal Favor Shop). Returns gold paid."""
+    tc = balance.factions["treasury"]
+    fac = faction_of(world, pid)
+    player = world.players[pid]
+    if fac is None:
+        return 0
+    cap = mul(fac.treasury, fp(tc["favor_max_share"]))
+    fp_spent = min(fp_spent, player.fp)
+    gold = min(mul(fp_spent, fp(tc["favor_gold_per_fp"])), cap)
+    if gold <= 0:
+        return 0
+    used = gold * Q // fp(tc["favor_gold_per_fp"])
+    player.fp -= used
+    fac.treasury -= gold
+    player.bank_gold += gold
+    log.add(pid, ECONOMY, f"Cashed in {used / Q:.0f} FP for {gold / Q:.0f} gold from {fac.name}")
+    return gold
+
+
 def decay_fp(world: World, balance: Balance) -> None:
     rate = fp(balance.factions["fp"]["decay"])
     for p in world.players.values():

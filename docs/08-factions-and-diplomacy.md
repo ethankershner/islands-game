@@ -14,6 +14,7 @@ Factions are the social heart of the game (Pillar 3). Each faction type is a **r
 - **Treaties:** peace, non-aggression, alliance with mutual defence, tribute, and protection contracts. Breaking one costs Infamy.
 - **Allies in battle:** allies fight on the same side.
 - **Infamy effects:** a 2% extra sale fee at 50 or more, and refusal at Free Ports at 100 or more.
+- **Treasury costs and uses:** administration upkeep of 2 gold per member per Tide, a 1% holding fee above 2,000, a minimal Favor Shop (`favor`: cash in FP for gold, 5 gold per FP, up to 10% of the treasury per Tide), and NPC leaders granting surplus to members in need.
 
 **Not built yet:**
 - the Company and Brotherhood faction types,

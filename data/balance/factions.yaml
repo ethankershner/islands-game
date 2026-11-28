@@ -32,6 +32,15 @@ succession_inactive_tides: 7
 npc_defer_fp: 50                     # FP a human needs for an NPC Monarch to step aside
                                      # (with 2%/Tide decay, FP levels off at ~50x the FP you earn per Tide)
 
+treasury:
+  upkeep_per_member: 2               # gold per member per Tide: running a faction costs money
+  holding_fee: 0.01                  # per Tide on the treasury above the threshold
+  holding_threshold: 2000
+  favor_gold_per_fp: 5               # a member may cash in FP for gold from the treasury...
+  favor_max_share: 0.10              # ...up to this share of the treasury per Tide
+  npc_grant_above: 1500              # NPC leaders hand out treasury gold above this
+  npc_grant_max: 300
+
 fp:
   per_tax_gold: 0.1                  # 1 FP per 10 gold of tax
   per_hull_damage: 0.2               # 1 FP per 5 enemy hull destroyed

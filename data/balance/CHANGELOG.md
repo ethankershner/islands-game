@@ -80,4 +80,17 @@ Sims rerun on seeds 42, 7 and 1234: starvation 0, 0–8 wars, 0–6 raids, 0 sea
 
 **Known:** faction treasuries need sinks (Wonders, the Favor Shop, faction warships).
 
+## 2026-11-28: Faction treasury sinks
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `factions.yaml` `treasury` (new) | — | upkeep 2 gold per member per Tide; 1%/Tide holding fee above 2,000; Favor (cash in FP at 5 gold each, max 10% of the treasury per Tide); NPC grants above 1,500 | M4 sims: ~50k gold idle in faction treasuries |
+
+**Result** (seeds 42, 7 and 1234, 200 Tides):
+- Faction treasuries total about 7.5k (about 1.5k each, held near the grant threshold).
+- Gold growth fell to about 5–5.5x.
+- Starvation 0.
+
+**Also fixed:** a crash when an *ally's* fleet evaded or surrendered in a battle side (M4b bug, found by seed 42).
+
 **Open balance question:** conquering an unprepared NPC is cheap. One Sloop and about 25 marines took one in 31 Tides. Militia strength (20% of pop at 0.5) may be too low. Revisit after more runs.

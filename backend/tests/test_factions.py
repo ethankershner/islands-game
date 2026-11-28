@@ -297,3 +297,53 @@ def test_protection_contract_drags_in_the_protector(balance: Balance) -> None:
     run_tide(w, balance)
     assert diplomacy.at_war(w, b, c) and diplomacy.at_war(w, b, a)
     assert w.players[b].infamy >= fp(25)
+
+
+def test_treasury_upkeep_and_holding_fee(balance: Balance) -> None:
+    from tidewatch.rules.events import EventLog
+
+    w, (a, b, _c, _d) = _w(balance)
+    fid = _kingdom(w, balance, a, [b])
+    fac = w.factions[fid]
+    fac.treasury = fp(3000)
+    factions.treasury_costs(w, balance, EventLog())
+    # 2 members x 2 gold + 1% of the 1000 above 2000
+    assert fac.treasury == fp(3000) - fp(4) - fp(10)
+
+
+def test_favor_cashes_in_fp(balance: Balance) -> None:
+    w, (a, b, _c, _d) = _w(balance)
+    fid = _kingdom(w, balance, a, [b])
+    w.factions[fid].treasury = fp(1000)
+    w.players[b].fp = fp(30)
+    bank = w.players[b].bank_gold
+    _submit(w, balance, b, {"type": "favor", "fp": 10})
+    run_tide(w, balance)
+    assert w.players[b].bank_gold >= bank + fp(50)
+    assert w.players[b].fp < fp(21)
+
+
+def test_npc_leaders_spend_surplus_treasury(balance: Balance) -> None:
+    from tidewatch.engine.runner import step
+
+    w = generate_world(2027, balance, players=0, npcs=40)
+    kingdom = next(f for f in w.factions.values() if f.type == "kingdom")
+    kingdom.treasury = fp(5000)
+    for _ in range(3):
+        step(w, balance)
+    assert kingdom.treasury < fp(5000) - fp(200)
+
+
+def test_ally_merchant_surrendering_does_not_crash(balance: Balance) -> None:
+    """Regression: an ally's fleet in a side evading/surrendering used an unknown name."""
+    w, (a, b, c, _d) = _w(balance)
+    _treaty(w, balance, a, b, {"alliance": True})
+    for x in (a, b):
+        w.wars[diplomacy.war_key(diplomacy.party_of(w, x), c)] = {"since": 0, "declared_by": c}
+    h = _sea(w)
+    _fleet(w, balance, a, h, {"sloop": 1}, stance="evasive")
+    ally = _fleet(w, balance, b, h, {"merchantman": 1}, stance="evasive")
+    ally.surrender_cargo = True
+    attacker = _fleet(w, balance, c, h, {"frigate": 2}, stance="aggressive")
+    run_tide(w, balance)
+    assert attacker.id in w.fleets

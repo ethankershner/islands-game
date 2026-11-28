@@ -60,6 +60,7 @@ COLUMNS = (
     "islands_taken_total",
     "departed_total",
     "warships",
+    "faction_treasury",
     "seconds",
 )
 
@@ -151,6 +152,7 @@ def _row(
             )
             and not any(s.cls == "merchantman" for s in f.ships.values())
         ),
+        "faction_treasury": sum(f.treasury for f in world.factions.values()) // Q,
         "seconds": round(seconds, 3),
     }
 
@@ -222,6 +224,7 @@ def write_report(
         "warships",
         "islands_taken_total",
         "departed_total",
+        "faction_treasury",
     )
 
     def total(col: str) -> int:

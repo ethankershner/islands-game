@@ -51,6 +51,7 @@ Factions and diplomacy (M4). A *party* is a faction, or a player in no faction.
     {"type": "faction_transfer", "to": 41, "amount": 100}   # treasury -> a member (action)
     {"type": "propose", "action": {...any faction action order...}}   # Commonwealth
     {"type": "vote", "proposal": 77, "yes": true}
+    {"type": "favor", "fp": 20}                      # cash in FP for treasury gold
     {"type": "propose_treaty", "to": 300,
      "clauses": {"nap": 20, "alliance": true, "mutual_defense": true, "peace": true,
                  "tribute": {"amount": 10, "payer": "me", "tides": 10}}}
@@ -123,6 +124,7 @@ ORDER_TYPES = (
     "propose_treaty",
     "accept_treaty",
     "break_treaty",
+    "favor",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -161,6 +163,7 @@ ORDER_PHASE = {
     "propose_treaty": 1,
     "accept_treaty": 1,
     "break_treaty": 1,
+    "favor": 11,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -397,6 +400,15 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
         return []
     if otype in ("declare_war", "offer_peace"):
         return _validate_diplomacy(world, pid, order, otype)
+    if otype == "favor":
+        from tidewatch.rules.factions import faction_of
+
+        if faction_of(world, pid) is None:
+            return ["you are not in a faction"]
+        amount = _amount(order, "fp")
+        if player.fp < amount:
+            return [f"you have only {player.fp / 1000:.0f} FP"]
+        return []
     if otype in (
         "found_faction",
         "invite",
@@ -894,6 +906,7 @@ _KEEP = {
     "propose_treaty": ("to", "clauses"),
     "accept_treaty": ("treaty",),
     "break_treaty": ("treaty",),
+    "favor": ("fp",),
 }
 
 

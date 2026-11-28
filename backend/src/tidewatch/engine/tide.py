@@ -64,6 +64,7 @@ class TideContext:
     battles: list[Any] = field(default_factory=list)
     construction_spent: dict[int, int] = field(default_factory=dict)
     bank_moves: dict[int, int] = field(default_factory=dict)  # island -> treasury change
+    faction_costs: dict[int, int] = field(default_factory=dict)
     dispatches: dict[int, Dispatch] = field(default_factory=dict)
 
     def orders_for(self, phase: int) -> list[tuple[int, dict[str, Any]]]:
@@ -371,6 +372,17 @@ def _take_cargo(ctx: TideContext, takers: list[Any], victims: list[Any], share: 
     return total
 
 
+class _Names:
+    """Captain names by id, for any player (sides can include allies)."""
+
+    def __init__(self, world: World) -> None:
+        self.world = world
+
+    def __getitem__(self, pid: int) -> str:
+        p = self.world.players.get(pid)
+        return p.name if p is not None else f"#{pid}"
+
+
 def phase_sea_combat(ctx: TideContext) -> None:
     w, b = ctx.world, ctx.balance
     outcomes: list[combat.BattleOutcome] = []
@@ -414,7 +426,7 @@ def phase_sea_combat(ctx: TideContext) -> None:
         if not fa or not fb:
             continue
         wa, wb = combat.wants_to_fight(fa, fb, b), combat.wants_to_fight(fb, fa, b)
-        names = {c.a: w.players[c.a].name, c.b: w.players[c.b].name}
+        names = _Names(w)  # any captain on either side, allies included
         if not wa and not wb:
             for me, them in ((c.a, c.b), (c.b, c.a)):
                 ctx.log.add(
@@ -788,6 +800,9 @@ def phase_economy(ctx: TideContext) -> None:
     for pid, order in ctx.orders_for(11):
         if not ctx.revalidate(pid, order):
             continue
+        if order["type"] == "favor":
+            factions.favor(w, b, pid, fp(order["fp"]), ctx.log)
+            continue
         player = w.players[pid]
         amount = fp(order["amount"])
         if order["type"] == "deposit":
@@ -810,6 +825,7 @@ def phase_economy(ctx: TideContext) -> None:
         w, b, {iid: led.commerce for iid, led in ctx.ledgers.items()}, ctx.tide, ctx.log
     )
     diplomacy.pay_tributes(w, ctx.tide, ctx.log)
+    ctx.faction_costs = factions.treasury_costs(w, b, ctx.log)
     factions.decay_fp(w, b)
     diplomacy.decay_infamy(w, b)
     for pid, paid in sorted(bank.free_port_storage_fees(w, b).items()):

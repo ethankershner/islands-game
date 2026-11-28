@@ -122,7 +122,10 @@ def _answer_invites(n: Npc, fac: Any) -> None:
 
 def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
     w = n.world
+    grant = _grant(n, fac)
     if fac.type == "kingdom" and fac.leader == n.pid:
+        if grant is not None:
+            n.submit(grant, "grant treasury gold to a member in need")
         if fac.tax_rate == 0:
             rate = 0.15 + (0.10 if n.archetype == "warlord" else 0.0)
             n.submit({"type": "set_tax", "rate": rate}, "set the Kingdom's tax")
@@ -158,6 +161,12 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
                 {"type": "propose", "action": {"type": "set_tax", "rate": 0.1}},
                 "propose a modest tax",
             )
+        pending_grant = any(
+            int(p["faction"]) == fac.id and p["kind"] == "faction_transfer"
+            for p in w.proposals.values()
+        )
+        if grant is not None and not pending_grant and rng.chance(fp(0.3)):
+            n.submit({"type": "propose", "action": grant}, "propose a grant to a member")
         # Propose peace in long wars.
         mine = dip.party_of(w, n.pid)
         for e in dip.enemy_parties(w, mine):
@@ -172,6 +181,23 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
                     {"type": "propose", "action": {"type": "offer_peace", "target": e}},
                     "propose peace",
                 )
+
+
+def _grant(n: Npc, fac: Any) -> dict[str, Any] | None:
+    """Treasury gold above a reserve goes to the poorest active member."""
+    w = n.world
+    tc = n.balance.factions["treasury"]
+    surplus = fac.treasury - fp(tc["npc_grant_above"])
+    if surplus <= 0:
+        return None
+    members = [m for m in fac.members if w.players[m].state == "active"]
+    if not members:
+        return None
+    poorest = min(members, key=lambda m: (w.players[m].bank_gold, m))
+    amount = min(surplus, fp(tc["npc_grant_max"])) // 1000
+    if amount <= 0:
+        return None
+    return {"type": "faction_transfer", "to": poorest, "amount": amount}
 
 
 def _vote(n: Npc, pr: dict[str, Any]) -> bool:
