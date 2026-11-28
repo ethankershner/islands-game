@@ -320,8 +320,35 @@ def _steer_missions(ctx: TideContext) -> None:
                     fleet.path = route
 
 
+def _load_before_sailing(ctx: TideContext) -> None:
+    """Cargo orders for a docked fleet that sails this Tide happen before it leaves.
+
+    Otherwise "load, then sail" in one Tide sailed off empty and tried to load at the
+    destination (playtest run-004 F10). Everything else stays in phase 7.
+    """
+    w = ctx.world
+    sailing = {
+        int(o["fleet"])
+        for _, o in ctx.orders_for(3)
+        if o["type"] == "move"
+        and int(o["fleet"]) in w.fleets
+        and w.fleets[int(o["fleet"])].docked_island is not None
+    }
+    if not sailing:
+        return
+    later = []
+    for pid, order in ctx.orders_for(7):
+        if order["type"] in ("load", "unload") and int(order["fleet"]) in sailing:
+            if ctx.revalidate(pid, order):
+                _load_unload(ctx, pid, order)
+        else:
+            later.append((pid, order))
+    ctx.orders[7] = later
+
+
 def phase_movement(ctx: TideContext) -> None:
     w, b = ctx.world, ctx.balance
+    _load_before_sailing(ctx)
     for pid, order in ctx.orders_for(3):
         if not ctx.revalidate(pid, order):
             continue
@@ -874,11 +901,20 @@ def phase_reports(ctx: TideContext) -> None:
                 + (f", {votes} proposal(s) await your vote" if votes else "")
             )
         homes = [i.hex for i in w.islands_of(player.id)]
-        sightings = [
-            r
-            for r in intel.known_reports(w, player.id, ctx.tide)
-            if r["provenance"] in ("own", "allied", "received")
-        ]
+        # One line per fleet: own sightings first, then allied vision, then hearsay.
+        rank = {"own": 0, "allied": 1, "received": 2}
+        best: dict[Any, dict[str, Any]] = {}
+        for r in intel.known_reports(w, player.id, ctx.tide):
+            if r["provenance"] not in rank:
+                continue
+            k = r.get("fleet") if r.get("fleet") is not None else f"r{r['id']}"
+            cur = best.get(k)
+            if cur is None or (
+                rank[r["provenance"]],
+                -intel.FIDELITY_RANK[r["fidelity"]],
+            ) < (rank[cur["provenance"]], -intel.FIDELITY_RANK[cur["fidelity"]]):
+                best[k] = r
+        sightings = sorted(best.values(), key=lambda r: int(r["id"]))
         near = sorted(
             sightings,
             key=lambda r: min((distance((r["q"], r["r"]), h) for h in homes), default=99),
@@ -896,7 +932,7 @@ def phase_reports(ctx: TideContext) -> None:
             )
             d.intel.append(f"{r['fidelity'].title()}: {what}, {who}, at {[r['q'], r['r']]}{src}")
         if len(sightings) > 4:
-            d.intel.append(f"...and {len(sightings) - 4} more (tidewatch intel)")
+            d.intel.append(f"...and {len(sightings) - 4} more in your Intel Ledger")
         for m in w.messages:
             if m["to"] == player.id and int(m["tide"]) >= ctx.tide - 1:
                 frm = w.players[m["from"]].name if m["from"] in w.players else "?"

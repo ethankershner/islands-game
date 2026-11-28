@@ -162,3 +162,10 @@ table.market td:first-child, table.market th:first-child { text-align: left; }
   .bar strong { display: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
 }
+
+.steps { list-style: none; padding: 0; margin: 0 0 8px; }
+.steps li { padding: 3px 0; }
+.steps li.done { color: var(--muted); text-decoration: line-through; }
+.trade { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; }
+.trade input { max-width: 90px; }
+.unit { align-self: center; }

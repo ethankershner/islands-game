@@ -28,14 +28,75 @@ const SECTIONS: [string, string][] = [
   ["orders", "Orders"],
 ];
 
-export function DispatchPanel({ dispatch, tide }: { dispatch: Dispatch | null; tide: number }) {
+/** The first week's goals (docs/11): shown until they're done, so nobody starts lost. */
+function FirstSteps({ view, onHome }: { view: PlayerView; onHome: () => void }) {
+  const home = view.islands[0];
+  const has = (t: string) =>
+    !!home && (home.buildings.some((b) => b.type === t) || home.build_queue.some((q) => q.includes(t)));
+  const sailed = view.fleets.some((f) => f.docked_at !== home?.id || f.destination !== null);
+  const traded = view.pending_orders.some((o) => o.type === "post_order");
+  const steps: [boolean, string][] = [
+    [has("sawmill"), "Build a Sawmill: planks go into nearly everything."],
+    [view.pending_orders.length > 0 || view.tide > 0, "Give an order, then turn the Tide. Orders resolve together."],
+    [sailed, "Send your Merchantman to the nearest Free Port: tap it on the chart, then Set course."],
+    [traded, "Sell surplus at the Free Port (Show prices), and buy what your island lacks."],
+    [view.tide >= 7, "Keep food positive and grow: more Housing, then Upgrade the Hall."],
+  ];
+  if (view.tide >= 10 || steps.every(([done]) => done)) return null;
+  return (
+    <div className="card">
+      <h3>Your first week</h3>
+      <ul className="steps">
+        {steps.map(([done, text], i) => (
+          <li key={i} className={done ? "done" : ""}>
+            {done ? "\u2713" : "\u25cb"} {text}
+          </li>
+        ))}
+      </ul>
+      <button className="primary" onClick={onHome}>
+        Go to {home?.name ?? "your island"}
+      </button>
+    </div>
+  );
+}
+
+export function DispatchPanel({
+  dispatch,
+  view,
+  submit,
+  onHome,
+}: {
+  dispatch: Dispatch | null;
+  view: PlayerView;
+  submit: Submit;
+  onHome: () => void;
+}) {
+  const invites = view.invites.map((inv) => (
+    <div key={inv.faction} className="card">
+      <h3>Invitation: {inv.name}</h3>
+      <p className="muted">A {inv.type} asks you to join. Members share vision and treaties, and pay its taxes.</p>
+      <button className="primary" onClick={() => submit({ type: "join", faction: inv.faction })}>
+        Accept (next Tide)
+      </button>
+    </div>
+  ));
   if (!dispatch) {
-    return <p className="muted">No Tide has resolved yet. Give your orders, then wait for the Tide.</p>;
+    return (
+      <div className="dispatch">
+        <h2>Welcome, Captain</h2>
+        <p className="muted">No Tide has turned yet. Give your orders; they all resolve when the Tide turns.</p>
+        <FirstSteps view={view} onHome={onHome} />
+        {invites}
+      </div>
+    );
   }
+  const tide = view.tide;
   return (
     <div className="dispatch">
       <h2>Dispatch · Tide {dispatch.tide}</h2>
       {dispatch.tide !== tide && <p className="muted">This is an old Dispatch.</p>}
+      <FirstSteps view={view} onHome={onHome} />
+      {invites}
       {dispatch.faction && <p className="muted">{dispatch.faction}</p>}
       {dispatch.islands.map((s) => {
         const gold = s.treasury_after - s.treasury_before;
@@ -116,6 +177,15 @@ function costText(cost: Record<string, string>): string {
     .join(", ");
 }
 
+function shortfall(isl: OwnIsland, cost: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [r, q] of Object.entries(cost)) {
+    const have = r === "gold" ? Number(isl.treasury) : Number(isl.storage[r] ?? 0);
+    if (have < Number(q)) out.push(r);
+  }
+  return out;
+}
+
 function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; submit: Submit }) {
   const [building, setBuilding] = useState("");
   const [ship, setShip] = useState("");
@@ -141,12 +211,27 @@ function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; sub
           ))}
         </p>
       )}
+      <p className="goods">
+        Deposits:{" "}
+        {Object.keys(isl.deposits).length === 0 ? (
+          <span className="muted">none</span>
+        ) : (
+          Object.entries(isl.deposits).map(([r, q]) => (
+            <span key={r} className="chip">
+              {r} ×{q}
+            </span>
+          ))
+        )}
+      </p>
       <h4>Buildings</h4>
       <ul className="list">
         {isl.buildings.map((b) => (
           <li key={b.id}>
             <span>
-              {b.type} L{b.level} <span className="muted">({b.workers} workers)</span>
+              {b.type} L{b.level}{" "}
+              {(rules.buildings[b.type]?.workers ?? 0) > 0 && (
+                <span className="muted">({b.workers ? `${b.workers} workers` : "staffed next Tide"})</span>
+              )}
             </span>
             <button onClick={() => submit({ type: "upgrade", island: isl.id, building_id: b.id })}>Upgrade</button>
           </li>
@@ -169,11 +254,16 @@ function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; sub
       <div className="row">
         <select value={building} onChange={(e) => setBuilding(e.target.value)} aria-label="Building">
           <option value="">Build…</option>
-          {Object.entries(rules.buildings).map(([k, d]) => (
-            <option key={k} value={k}>
-              {k} ({costText(d.cost)})
-            </option>
-          ))}
+          {Object.entries(rules.buildings)
+            .filter(([, d]) => !d.deposit || d.deposit in isl.deposits)
+            .map(([k, d]) => {
+              const short = shortfall(isl, d.cost);
+              return (
+                <option key={k} value={k}>
+                  {k} ({costText(d.cost)}){short.length ? ` · short of ${short.join(", ")}` : ""}
+                </option>
+              );
+            })}
         </select>
         <button
           disabled={!building}
@@ -182,6 +272,12 @@ function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; sub
           Build
         </button>
       </div>
+      {building && rules.buildings[building] && (
+        <p className="muted">
+          {rules.buildings[building].does} {rules.buildings[building].build_time} Tides to build
+          {rules.buildings[building].workers ? `, ${rules.buildings[building].workers} workers` : ""}.
+        </p>
+      )}
       <div className="row">
         <select value={ship} onChange={(e) => setShip(e.target.value)} aria-label="Ship class">
           <option value="">Ship…</option>
@@ -279,12 +375,27 @@ function FleetCard({
   );
 }
 
-function MarketPanel({ port }: { port: number }) {
+function MarketPanel({ port, pid, submit }: { port: number; pid: number; submit: Submit }) {
   const [m, setM] = useState<Market | null>(null);
   const [err, setErr] = useState("");
+  const [side, setSide] = useState<"sell" | "buy">("sell");
+  const [res, setRes] = useState("");
+  const [qty, setQty] = useState("10");
+  const [price, setPrice] = useState("");
+  const load = () => api.market(port, pid).then(setM, (e: Error) => setErr(e.message));
   useEffect(() => {
-    api.market(port).then(setM, (e: Error) => setErr(e.message));
-  }, [port]);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port, pid]);
+  const good = m?.goods.find((g) => g.resource === res);
+  const pick = (r: string, s: "sell" | "buy" = side) => {
+    setRes(r);
+    setSide(s);
+    const g = m?.goods.find((x) => x.resource === r);
+    const p = s === "sell" ? (g?.company_buys ?? g?.best_bid) : (g?.company_sells ?? g?.best_ask);
+    setPrice(p ?? g?.base ?? "");
+    if (s === "sell" && Number(g?.you_have ?? 0) > 0) setQty(String(Math.floor(Number(g?.you_have))));
+  };
   if (err) return <p className="error">{err}</p>;
   if (!m) return <p className="muted">Loading prices…</p>;
   return (
@@ -302,8 +413,11 @@ function MarketPanel({ port }: { port: number }) {
         </thead>
         <tbody>
           {m.goods.map((g) => (
-            <tr key={g.resource}>
-              <td>{g.resource}</td>
+            <tr key={g.resource} className="clickable" onClick={() => pick(g.resource)}>
+              <td>
+                {g.resource}
+                {Number(g.you_have ?? 0) > 0 && <span className="muted"> ({g.you_have})</span>}
+              </td>
               {m.free_port && <td>{g.company_buys}</td>}
               {m.free_port && <td>{g.company_sells}</td>}
               <td>{g.best_bid ?? "–"}</td>
@@ -312,7 +426,53 @@ function MarketPanel({ port }: { port: number }) {
           ))}
         </tbody>
       </table>
-      <p className="muted">Trade with sell/buy orders from a fleet docked here (coming to this client soon).</p>
+      <p className="muted">Goods you have here (docked holds and port storage) are in brackets. Tap a row to trade.</p>
+      {res && (
+        <div className="trade">
+          <div className="row">
+            <select value={side} onChange={(e) => pick(res, e.target.value as "sell" | "buy")} aria-label="Buy or sell">
+              <option value="sell">Sell</option>
+              <option value="buy">Buy</option>
+            </select>
+            <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
+            <span className="unit">{res} at</span>
+            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price" />
+          </div>
+          <p className="muted">
+            {side === "sell"
+              ? `You have ${good?.you_have ?? 0} ${res} here.${Number(good?.you_have ?? 0) === 0 ? " Dock a fleet carrying it first." : ""}`
+              : "Paid from your Bank gold; the goods wait in port storage here for a fleet to load."}
+            {m.free_port ? " The Mainland Company fills orders at its price or better." : ""}
+          </p>
+          <button
+            className="primary"
+            onClick={() =>
+              submit({ type: "post_order", port, side, resource: res, qty: Number(qty), price: Number(price) }).then(
+                (ok) => {
+                  if (ok) load();
+                },
+              )
+            }
+          >
+            Post {side} order
+          </button>
+        </div>
+      )}
+      {m.your_orders && m.your_orders.length > 0 && (
+        <>
+          <h4>Your orders here</h4>
+          <ul className="list">
+            {m.your_orders.map((o) => (
+              <li key={o.id}>
+                <span>
+                  {o.side} {o.qty} {o.resource} at {o.price} <span className="muted">(until Tide {o.expires_tide})</span>
+                </span>
+                <button onClick={() => submit({ type: "cancel_order", order: o.id })}>Cancel</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -337,6 +497,7 @@ export function HerePanel({
   view,
   map,
   rules,
+  pid,
   selectedFleet,
   onSelectFleet,
   onCourse,
@@ -346,6 +507,7 @@ export function HerePanel({
   view: PlayerView;
   map: MapIsland[];
   rules: Rules;
+  pid: number;
   selectedFleet: number | null;
   onSelectFleet: (id: number) => void;
   onCourse: (id: number) => void;
@@ -380,7 +542,7 @@ export function HerePanel({
           <button onClick={() => setShowMarket((s) => !s)}>{showMarket ? "Hide prices" : "Show prices"}</button>
         </div>
       )}
-      {showMarket && island && <MarketPanel port={island.id} />}
+      {showMarket && island && <MarketPanel port={island.id} pid={pid} submit={submit} />}
       {fleets.map((f) => (
         <FleetCard
           key={f.id}

@@ -3,7 +3,7 @@
 - Captains: 40 NPC Captains ({'warlord': 7, 'trader': 11, 'builder': 15, 'diplomat': 1, 'corsair': 3, 'schemer': 3}), 0 scripted bots
 - World: 120 islands, 7 Free Ports
 - Balance version: `58fa884ee9ca`
-- Run time: 9.0s (45 ms per Tide)
+- Run time: 11.4s (57 ms per Tide)
 
 ## Over time
 

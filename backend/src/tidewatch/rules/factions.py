@@ -117,12 +117,16 @@ def found(
 
 
 def invite(world: World, fac: Faction, target: int, tide: int, log: EventLog) -> None:
+    again = target in fac.invites
     fac.invites[target] = tide
+    if again:
+        return  # one notice per faction, not one per member who asks (run-004 F6)
     log.add(
         target,
         CRITICAL,
         f"You are invited to join {fac.name} ({fac.type}). "
-        f"Submit {{'type': 'join', 'faction': {fac.id}}} to accept.",
+        f"Accept with the order {{'type': 'join', 'faction': {fac.id}}}.",
+        faction=fac.id,
     )
 
 

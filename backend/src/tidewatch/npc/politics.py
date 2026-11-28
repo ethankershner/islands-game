@@ -223,7 +223,13 @@ def _recruit(n: Npc, fac: Any, rng: Rng) -> None:
     invited = n.memory.setdefault("invited", [])
     cands = []
     for pid, p in sorted(w.players.items()):
-        if p.faction is not None or p.state != "active" or pid in invited or pid == n.pid:
+        if (
+            p.faction is not None
+            or p.state != "active"
+            or pid in invited
+            or pid in fac.invites
+            or pid == n.pid
+        ):
             continue
         ph = w.islands.get(p.home_island) if p.home_island else None
         if ph is None or ph.owner != pid or distance(ph.hex, n.home.hex) > 12:

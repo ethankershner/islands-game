@@ -93,6 +93,7 @@ export interface PlayerView {
   pending_orders: Order[];
   ports: Port[];
   sightings: Report[];
+  invites: { faction: number; name: string; type: string; tide: number }[];
 }
 
 export interface DispatchEvent {
@@ -131,7 +132,15 @@ export interface Rules {
   resources: string[];
   buildings: Record<
     string,
-    { category: string; workers: number; cost: Record<string, string>; build_time: number; requires: string | null }
+    {
+      category: string;
+      workers: number;
+      cost: Record<string, string>;
+      build_time: number;
+      requires: string | null;
+      does: string;
+      deposit: string | null;
+    }
   >;
   ships: Record<
     string,
@@ -171,7 +180,10 @@ export interface Market {
     company_buys?: string;
     company_sells?: string;
     last: string | null;
+    you_have?: string;
   }[];
+  your_orders?: { id: number; side: string; resource: string; qty: string; price: string; expires_tide: number }[];
+  docked?: number[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -218,7 +230,8 @@ export const api = {
   submit: (pid: number, order: Order) => post<OrderResult>(`/players/${pid}/orders`, { order }),
   cancel: (pid: number, index: number) =>
     req<OrderResult>(`/players/${pid}/orders/${index}`, { method: "DELETE" }),
-  market: (port: number) => req<Market>(`/ports/${port}/market`),
+  market: (port: number, pid?: number) =>
+    req<Market>(`/ports/${port}/market${pid === undefined ? "" : `?player=${pid}`}`),
   advance: () => post<{ tide: number }>("/dev/advance"),
 };
 
@@ -248,6 +261,10 @@ export function describeOrder(o: Order, names: (kind: "island" | "fleet", id: nu
       return `Deposit ${o.amount} gold from ${names("island", o.island)}`;
     case "withdraw":
       return `Withdraw ${o.amount} gold to ${names("island", o.island)}`;
+    case "join":
+      return `Join faction #${o.faction}`;
+    case "cancel_order":
+      return `Cancel Exchange order #${o.order}`;
     case "post_order":
       return `${o.side === "buy" ? "Buy" : "Sell"} ${o.qty} ${o.resource} at ${o.price}`;
     default:

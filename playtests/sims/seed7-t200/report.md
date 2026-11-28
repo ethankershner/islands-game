@@ -3,7 +3,7 @@
 - Captains: 40 NPC Captains ({'builder': 14, 'warlord': 4, 'trader': 11, 'diplomat': 5, 'corsair': 1, 'schemer': 5}), 0 scripted bots
 - World: 120 islands, 7 Free Ports
 - Balance version: `58fa884ee9ca`
-- Run time: 11.0s (55 ms per Tide)
+- Run time: 13.5s (68 ms per Tide)
 
 ## Over time
 
@@ -11,20 +11,20 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 1640 | 60 | 200 | 0 | 34726 | 0 | 0 | 40 | 0 | 0 | 38 |
 | 10 | 2014 | 62.3 | 334 | 0 | 31512 | 0 | 0 | 40 | 0 | 0 | 529 |
-| 25 | 2889 | 62.3 | 359 | 0 | 39248 | 1 | 0 | 40 | 0 | 0 | 1950 |
-| 50 | 3248 | 62.6 | 360 | 1 | 62338 | 14 | 0 | 40 | 0 | 0 | 4385 |
-| 100 | 3579 | 62.6 | 383 | 28 | 110229 | 29 | 0 | 41 | 0 | 0 | 6239 |
-| 150 | 3971 | 62.6 | 392 | 35 | 139307 | 42 | 0 | 45 | 0 | 0 | 7602 |
-| 200 | 4818 | 62.6 | 409 | 39 | 199656 | 57 | 0 | 49 | 0 | 0 | 7899 |
+| 25 | 2901 | 62.6 | 359 | 0 | 39291 | 1 | 0 | 40 | 0 | 0 | 1950 |
+| 50 | 3248 | 62.6 | 360 | 1 | 62341 | 14 | 0 | 40 | 0 | 0 | 4386 |
+| 100 | 3579 | 62.6 | 383 | 28 | 110262 | 29 | 0 | 41 | 0 | 0 | 6240 |
+| 150 | 3971 | 62.6 | 392 | 35 | 139266 | 42 | 0 | 45 | 0 | 0 | 7602 |
+| 200 | 4818 | 62.6 | 409 | 39 | 199730 | 57 | 0 | 49 | 0 | 0 | 7899 |
 
 ## Gold flows (whole run)
 
-- Commerce income: 467404
-- Upkeep paid: 116426 (unpaid: 0)
-- Mainland Company paid players: 219590
-- Players paid the Company: 298992
+- Commerce income: 467471
+- Upkeep paid: 116399 (unpaid: 0)
+- Mainland Company paid players: 219583
+- Players paid the Company: 298975
 - Exchange fees: 6992
-- Gold in the world: 34726 at Tide 1 -> 199656 at Tide 200
+- Gold in the world: 34726 at Tide 1 -> 199730 at Tide 200
 
 ## Trade
 
@@ -56,7 +56,7 @@
 ## NPC Captains at the end
 
 - Home pop (min / median / max): 45 / 112 / 288
-- Wealth in gold (min / median / max): 920 / 4199 / 12611
+- Wealth in gold (min / median / max): 917 / 4199 / 12611
 - Hall levels: {1: 1, 2: 18, 3: 21}
 - Buildings: {'farm': 82, 'housing': 65, 'fishery': 40, 'harbor': 40, 'counting_house': 40, 'quarry': 27, 'lumber_camp': 21, 'sawmill': 20, 'hemp_field': 17, 'mine': 10, 'weavery': 9, 'market': 7, 'smelter': 7, 'resin_tapper': 6, 'shipyard': 5, 'warehouse': 5, 'watchtower': 5, 'spice_grove': 3}
 - Tides with any starving island: 0

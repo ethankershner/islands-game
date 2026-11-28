@@ -73,3 +73,36 @@ def test_messages_and_market(tmp_path: Path) -> None:
     port = cl.get(f"/api/players/{a}/ports").json()[0]["id"]
     mk = cl.get(f"/api/ports/{port}/market").json()
     assert mk["free_port"] and any(g["company_sells"] for g in mk["goods"])
+
+
+def test_load_then_sail_in_one_tide_loads_before_leaving(tmp_path: Path) -> None:
+    """Playtest run-004 F10: cargo ordered for a fleet that sails goes aboard first."""
+    cl, a, _ = _client(tmp_path)
+    v = cl.get(f"/api/players/{a}/view").json()
+    merchant = next(f for f in v["fleets"] if f["ships"][0]["class"] == "merchantman")
+    port = cl.get(f"/api/players/{a}/ports").json()[0]["id"]
+    load = {"type": "load", "fleet": merchant["id"], "goods": {"timber": 50}}
+    sail = {"type": "move", "fleet": merchant["id"], "to": [{"island": port}]}
+    assert cl.post(f"/api/players/{a}/orders", json={"order": load}).json()["ok"]
+    assert cl.post(f"/api/players/{a}/orders", json={"order": sail}).json()["ok"]
+    cl.post("/api/dev/advance")
+    after = cl.get(f"/api/players/{a}/view").json()
+    m = next(f for f in after["fleets"] if f["id"] == merchant["id"])
+    assert float(m["cargo"].get("timber", 0)) == 50
+
+
+def test_invites_are_offered_once_and_shown(tmp_path: Path) -> None:
+    from tidewatch.rules.events import EventLog
+    from tidewatch.rules.factions import invite
+
+    b = load_balance()
+    w = generate_world(5, b, players=1, npcs=8)
+    pid = next(p.id for p in w.players.values() if p.kind != "npc")
+    fac = next(iter(w.factions.values()))
+    log = EventLog()
+    invite(w, fac, pid, 1, log)
+    invite(w, fac, pid, 2, log)
+    assert len(log.for_player(pid)) == 1
+    store.save_world(tmp_path, w)
+    v = TestClient(create_app(tmp_path)).get(f"/api/players/{pid}/view").json()
+    assert v["invites"][0]["faction"] == fac.id

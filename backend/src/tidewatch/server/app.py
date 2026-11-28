@@ -63,6 +63,37 @@ class _Game:
         store.save_world(self.world_dir, world)
 
 
+def _does(d: Any) -> str:
+    """One line on what a building is for, from its definition."""
+    if d.gather is not None:
+        where = {"fertility": "fertile land", "fishing": "the fishing grounds"}.get(
+            d.gather.source, f"{d.gather.resource} deposits"
+        )
+        return f"Gathers {d.gather.resource} from {where}."
+    if d.process is not None:
+        ins = " + ".join(sorted(d.process.inputs))
+        outs = " + ".join(sorted(d.process.outputs))
+        return f"Turns {ins} into {outs}."
+    if d.housing:
+        return f"Houses {next(iter(d.housing.values()))} more people."
+    if d.docks:
+        return "Lets ships dock, load and unload."
+    if d.storage:
+        return "More storage for goods."
+    if d.name == "market":
+        return "Opens your own Exchange to other captains, and more commerce."
+    if d.commerce_mult is not None:
+        return "More commerce: gold from your people."
+    return {
+        "counting_house": "Moves gold to and from the Bank cheaply.",
+        "market": "Opens your own Exchange to other captains.",
+        "shipyard": "Builds ships.",
+        "barracks": "Trains soldiers and marines.",
+        "watchtower": "Sees fleets farther out (intel).",
+        "fort": "Coastal guns against raiders.",
+    }.get(d.name, f"A {d.category} building.")
+
+
 def _player(world: World, pid: int) -> None:
     p = world.players.get(pid)
     if p is None or p.kind == "npc":
@@ -110,6 +141,10 @@ def create_app(
                     "cost": {r: fmt(v) for r, v in sorted(d.cost.items())},
                     "build_time": d.build_time,
                     "requires": d.requires_building,
+                    "does": _does(d),
+                    "deposit": d.gather.resource
+                    if d.gather is not None and d.gather.source == "deposit"
+                    else None,
                 }
                 for k, d in sorted(b.buildings.items())
             },
@@ -275,8 +310,8 @@ def create_app(
         ]
 
     @app.get("/api/ports/{port}/market")
-    def market(port: int) -> dict[str, Any]:
-        from tidewatch.rules.market import company_prices
+    def market(port: int, player: int | None = None) -> dict[str, Any]:
+        from tidewatch.rules.market import company_prices, sellable_at
         from tidewatch.rules.movement import is_trading_port
 
         w, b = game.load(), game.balance
@@ -299,13 +334,33 @@ def create_app(
                 row["company_buys"], row["company_sells"] = fmt(c_buy, 2), fmt(c_sell, 2)
             last = w.last_price.get(f"{port}:{res}")
             row["last"] = fmt(last[0], 2) if last else None
+            if player is not None:
+                row["you_have"] = fmt(sellable_at(w, isl, player, res))
             rows.append(row)
-        return {
+        out: dict[str, Any] = {
             "port": port,
             "name": isl.name,
             "free_port": isl.npc_type == "free_port",
             "goods": rows,
         }
+        if player is not None:
+            _player(w, player)
+            out["your_orders"] = [
+                {
+                    "id": o.id,
+                    "side": o.side,
+                    "resource": o.resource,
+                    "qty": fmt(o.qty),
+                    "price": fmt(o.price, 2),
+                    "expires_tide": o.expires_tide,
+                }
+                for _, o in sorted(w.market_orders.items())
+                if o.port == port and o.player == player
+            ]
+            out["docked"] = [
+                f.id for f in w.fleets_of(player) if f.docked_island == port and f.ships
+            ]
+        return out
 
     if dev_mode:
 

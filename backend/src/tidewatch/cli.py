@@ -189,6 +189,11 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
         "pending_orders": world.pending_orders.get(pid, []),
         "ports": _ports(world, pid),
         "known_islands": known,
+        "invites": [
+            {"faction": f.id, "name": f.name, "type": f.type, "tide": f.invites[pid]}
+            for _, f in sorted(world.factions.items())
+            if pid in f.invites and f.state != "dissolved" and player.faction is None
+        ],
         # Fog of war: other fleets only as this Tide's and last Tide's intel shows them.
         "sightings": [
             intel.client_view(r)

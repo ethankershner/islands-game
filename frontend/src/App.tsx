@@ -177,7 +177,7 @@ export function App() {
         <strong>Tidewatch</strong>
         <span className="muted">Tide {view.tide}</span>
         <span className="gold" title="Bank gold">
-          ⛁ {view.player.bank_gold}
+          Bank {view.player.bank_gold}
         </span>
         <span className="spacer" />
         {info.dev && (
@@ -237,13 +237,32 @@ export function App() {
             ))}
           </nav>
           <div className="panel-body">
-            {tab === "dispatch" && <DispatchPanel dispatch={dispatch} tide={view.tide} />}
+            {tab === "dispatch" && (
+              <DispatchPanel
+                dispatch={dispatch}
+                view={view}
+                submit={async (o) => {
+                  const ok = await submit(o);
+                  if (ok) refresh();
+                  return ok;
+                }}
+                onHome={() => {
+                  const h = view.islands[0]?.hex;
+                  if (h) {
+                    setFocus(h);
+                    setSelected(h);
+                    setTab("here");
+                  }
+                }}
+              />
+            )}
             {tab === "here" && (
               <HerePanel
                 hex={selected}
                 view={view}
                 map={map.islands}
                 rules={rules}
+                pid={pid}
                 selectedFleet={fleet}
                 onSelectFleet={setFleet}
                 onCourse={(id) => {
