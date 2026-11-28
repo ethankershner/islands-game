@@ -64,6 +64,11 @@ Why Python for the backend:
 | Client types | Generated from the backend's OpenAPI schema with `openapi-typescript` |
 | Hosting | A single VPS or small container host. Daily off-site backups of the database and snapshots. |
 
+**Status (M5):**
+- The API is built with FastAPI (`tidewatch serve`).
+- The first client uses React and **Canvas 2D** rather than PixiJS. Canvas 2D is enough for a 2,400-hex chart, and PixiJS can come later if needed.
+- Client types are hand-written in `frontend/src/api.ts` until OpenAPI generation is set up.
+
 ### Repository layout
 
 ```

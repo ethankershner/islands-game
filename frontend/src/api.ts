@@ -1,0 +1,256 @@
+// Client for the Tidewatch HTTP API (backend/src/tidewatch/server/app.py).
+// Types are written by hand for now; docs/13 plans to generate them from OpenAPI.
+
+import type { Hex } from "./hex";
+
+export interface WorldInfo {
+  tide: number;
+  radius: number;
+  dev: boolean;
+  players: { id: number; name: string }[];
+}
+
+export interface MapIsland {
+  id: number;
+  name: string;
+  hex: Hex;
+  size: string;
+  terrain: string;
+  owner: number | null;
+  owner_name: string | null;
+  free_port: boolean;
+  settled: boolean;
+}
+
+export interface WorldMap {
+  radius: number;
+  islands: MapIsland[];
+}
+
+export interface OwnIsland {
+  id: number;
+  name: string;
+  hex: Hex;
+  size: string;
+  terrain: string;
+  hall_level: number;
+  pop: number;
+  housing_cap: number;
+  happiness: number;
+  treasury: string;
+  slots: string;
+  storage_cap: string;
+  storage: Record<string, string>;
+  buildings: { id: number; type: string; level: number; workers: number }[];
+  build_queue: string[];
+  ship_queue: string[];
+  deposits: Record<string, string>;
+}
+
+export interface OwnFleet {
+  id: number;
+  name: string;
+  hex: Hex;
+  docked_at: number | null;
+  speed: string;
+  route_remaining: number;
+  destination: Hex | null;
+  ships: { id: number; class: string; name: string; hull: number; crew: number }[];
+  cargo: Record<string, string>;
+}
+
+export interface Report {
+  id: number;
+  tide: number;
+  q: number;
+  r: number;
+  fidelity: "glimpse" | "sighting" | "full";
+  size: string;
+  provenance: "own" | "allied" | "received" | "forged";
+  source: number;
+  party?: string;
+  count?: number;
+  mix?: { warships: number; merchants: number };
+  heading?: Hex | null;
+  owner_name?: string;
+  ships?: { class: string; hull_pct: number }[];
+  mission?: string | null;
+  checked?: string;
+}
+
+export interface Port {
+  id: number;
+  name: string;
+  kind: string;
+  distance: number | null;
+}
+
+export interface PlayerView {
+  tide: number;
+  player: { id: number; name: string; bank_gold: string };
+  islands: OwnIsland[];
+  fleets: OwnFleet[];
+  pending_orders: Order[];
+  ports: Port[];
+  sightings: Report[];
+}
+
+export interface DispatchEvent {
+  category: "critical" | "results" | "economy" | "orders";
+  text: string;
+}
+
+export interface Dispatch {
+  tide: number;
+  bank_gold: number;
+  faction: string;
+  messages: string[];
+  intel: string[];
+  events: DispatchEvent[];
+  islands: IslandSummary[];
+  text: string;
+}
+
+/** Per-island numbers in a Dispatch. Gold and goods are fixed-point (x1000). */
+export interface IslandSummary {
+  island_id: number;
+  name: string;
+  pop_before: number;
+  pop_after: number;
+  pop_cap: number;
+  happiness: number;
+  food_flow: number;
+  food_stock: number;
+  treasury_before: number;
+  treasury_after: number;
+}
+
+export const units = (fixed: number, digits = 0): string => (fixed / 1000).toFixed(digits);
+
+export interface Rules {
+  resources: string[];
+  buildings: Record<
+    string,
+    { category: string; workers: number; cost: Record<string, string>; build_time: number; requires: string | null }
+  >;
+  ships: Record<
+    string,
+    { speed: string; hull: number; guns: number; cargo: number; crew: number; shipyard_level: number; cost: Record<string, string>; build_time: number }
+  >;
+}
+
+export interface Captain {
+  id: number;
+  name: string;
+  npc: boolean;
+  party: string;
+  islands: number[];
+  protected_until: number;
+  at_war_with: string[];
+  intel_reputation: string;
+}
+
+export interface Message {
+  tide: number;
+  from: number;
+  to: number;
+  text: string;
+  from_name: string;
+  to_name: string;
+}
+
+export interface Market {
+  port: number;
+  name: string;
+  free_port: boolean;
+  goods: {
+    resource: string;
+    base: string;
+    best_bid: string | null;
+    best_ask: string | null;
+    company_buys?: string;
+    company_sells?: string;
+    last: string | null;
+  }[];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Order = { type: string } & Record<string, any>;
+
+export interface OrderResult {
+  ok: boolean;
+  errors: string[];
+  pending: Order[];
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      detail = (await res.json()).detail ?? detail;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(`${res.status}: ${detail}`);
+  }
+  return (await res.json()) as T;
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  req<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const api = {
+  world: () => req<WorldInfo>("/world"),
+  map: () => req<WorldMap>("/map"),
+  rules: () => req<Rules>("/rules"),
+  captains: () => req<Captain[]>("/captains"),
+  view: (pid: number) => req<PlayerView>(`/players/${pid}/view`),
+  dispatch: (pid: number, tide?: number) =>
+    req<Dispatch>(`/players/${pid}/dispatch${tide === undefined ? "" : `?tide=${tide}`}`),
+  intel: (pid: number) => req<Report[]>(`/players/${pid}/intel`),
+  messages: (pid: number) => req<Message[]>(`/players/${pid}/messages`),
+  send: (pid: number, to: number, text: string) => post<Message>(`/players/${pid}/messages`, { to, text }),
+  preview: (pid: number, order: Order) => post<OrderResult>(`/players/${pid}/orders/preview`, { order }),
+  submit: (pid: number, order: Order) => post<OrderResult>(`/players/${pid}/orders`, { order }),
+  cancel: (pid: number, index: number) =>
+    req<OrderResult>(`/players/${pid}/orders/${index}`, { method: "DELETE" }),
+  market: (port: number) => req<Market>(`/ports/${port}/market`),
+  advance: () => post<{ tide: number }>("/dev/advance"),
+};
+
+/** A short human description of an order, for the pending list. */
+export function describeOrder(o: Order, names: (kind: "island" | "fleet", id: number) => string): string {
+  switch (o.type) {
+    case "move": {
+      const to = (o.to as unknown[])
+        .map((w) => (Array.isArray(w) ? `[${w.join(", ")}]` : names("island", (w as { island: number }).island)))
+        .join(" → ");
+      return `Sail ${names("fleet", o.fleet)} to ${to}`;
+    }
+    case "build":
+      return `Build a ${o.building} on ${names("island", o.island)}`;
+    case "upgrade":
+      return `Upgrade building #${o.building_id} on ${names("island", o.island)}`;
+    case "upgrade_hall":
+      return `Upgrade the Hall on ${names("island", o.island)}`;
+    case "build_ship":
+      return `Build a ${o.class} at ${names("island", o.island)}`;
+    case "load":
+    case "unload":
+      return `${o.type === "load" ? "Load" : "Unload"} ${Object.entries(o.goods as Record<string, number>)
+        .map(([r, q]) => `${q} ${r}`)
+        .join(", ")} (${names("fleet", o.fleet)})`;
+    case "deposit":
+      return `Deposit ${o.amount} gold from ${names("island", o.island)}`;
+    case "withdraw":
+      return `Withdraw ${o.amount} gold to ${names("island", o.island)}`;
+    case "post_order":
+      return `${o.side === "buy" ? "Buy" : "Sell"} ${o.qty} ${o.resource} at ${o.price}`;
+    default:
+      return JSON.stringify(o);
+  }
+}

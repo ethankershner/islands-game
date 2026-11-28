@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "tidewatch",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["--project", "backend", "run", "tidewatch", "--world", "worlds/client-dev", "serve", "--dev", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}

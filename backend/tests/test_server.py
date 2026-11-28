@@ -27,6 +27,8 @@ def test_world_map_and_view(tmp_path: Path) -> None:
     cl, a, _ = _client(tmp_path)
     info = cl.get("/api/world").json()
     assert {p["id"] for p in info["players"]} >= {a} and info["dev"] is True
+    r = cl.get("/api/rules").json()
+    assert "sawmill" in r["buildings"] and "sloop" in r["ships"]
     m = cl.get("/api/map").json()
     assert m["radius"] > 0 and any(i["free_port"] for i in m["islands"])
     v = cl.get(f"/api/players/{a}/view").json()

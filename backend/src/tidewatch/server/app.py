@@ -97,6 +97,38 @@ def create_app(
             ],
         }
 
+    @app.get("/api/rules")
+    def rules() -> dict[str, Any]:
+        """Static game data the client needs for menus (public)."""
+        b = game.balance
+        return {
+            "resources": list(b.resources),
+            "buildings": {
+                k: {
+                    "category": d.category,
+                    "workers": d.workers,
+                    "cost": {r: fmt(v) for r, v in sorted(d.cost.items())},
+                    "build_time": d.build_time,
+                    "requires": d.requires_building,
+                }
+                for k, d in sorted(b.buildings.items())
+            },
+            "ships": {
+                k: {
+                    "speed": fmt(d.speed),
+                    "hull": d.hull,
+                    "guns": d.guns,
+                    "cargo": d.cargo,
+                    "crew": d.crew,
+                    "shipyard_level": d.shipyard_level,
+                    "cost": {r: fmt(v) for r, v in sorted(d.cost.items())},
+                    "build_time": d.build_time,
+                }
+                for k, d in sorted(b.ships.items())
+                if d.requires_faction is None
+            },
+        }
+
     @app.get("/api/map")
     def world_map() -> dict[str, Any]:
         """Public geography: every island within the Storm Wall, and who owns it."""

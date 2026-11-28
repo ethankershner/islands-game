@@ -17,7 +17,7 @@
 - selling intel (needs an escrowed offer and accept flow),
 - the reef, squall and Hideout signature modifiers,
 - 9.5 sources,
-- the map client and mobile layout (the M5 frontend).
+- in the web client (`frontend/`), the map, sightings and Intel Ledger are done, but share and forge are CLI-only so far.
 
 ## 9.1 Fog of war
 
