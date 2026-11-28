@@ -1,0 +1,178 @@
+# Buildings (Level 1 values) and upgrade rules. See docs/04-islands-and-economy.md 4.3.
+#
+# category: decides worker priority (food, raw, refined, infrastructure, military, housing)
+# gather:   produces `base` of `resource` per Tide x level output x source multiplier
+#           source: fertility | fishing | deposit
+# process:  one batch per Tide (x level output); inputs -> outputs
+# Costs are whole units; `gold` is paid from the island treasury.
+
+upgrade_levels:
+  2: {cost_mult: 2, extra_cost: {tools: 10}, workers_mult: 1.5, output_mult: 1.8, hall_level: 2}
+  3: {cost_mult: 4, extra_cost: {tools: 30}, workers_mult: 2.0, output_mult: 2.5, hall_level: 3}
+
+upkeep_per_level: 1          # gold per Tide per building level (Governor's Hall is free)
+demolish_refund: 0.25
+demolish_time: 1
+max_queue: 3                 # projects waiting per island (and per Shipyard queue)
+
+default_worker_priority: [food, raw, refined, infrastructure, military]
+
+buildings:
+  housing:
+    category: housing
+    workers: 0
+    cost: {timber: 30, stone: 20, gold: 50}
+    build_time: 2
+    housing: {1: 40, 2: 80, 3: 140}
+
+  farm:
+    category: food
+    workers: 10
+    cost: {timber: 20, gold: 30}
+    build_time: 1
+    gather: {resource: food, base: 25, source: fertility}
+
+  fishery:
+    category: food
+    workers: 8
+    cost: {timber: 25, fiber: 10, gold: 30}
+    build_time: 1
+    gather: {resource: food, base: 18, source: fishing}
+
+  lumber_camp:
+    category: raw
+    workers: 8
+    cost: {timber: 10, stone: 10, gold: 30}
+    build_time: 1
+    gather: {resource: timber, base: 20, source: deposit}
+
+  quarry:
+    category: raw
+    workers: 8
+    cost: {timber: 20, gold: 30}
+    build_time: 1
+    gather: {resource: stone, base: 15, source: deposit}
+
+  mine:
+    category: raw
+    workers: 10
+    cost: {timber: 30, stone: 20, gold: 60}
+    build_time: 2
+    gather: {resource: ore, base: 12, source: deposit}
+
+  hemp_field:
+    category: raw
+    workers: 8
+    cost: {timber: 15, gold: 30}
+    build_time: 1
+    gather: {resource: fiber, base: 15, source: deposit}
+
+  resin_tapper:
+    category: raw
+    workers: 6
+    cost: {timber: 15, gold: 30}
+    build_time: 1
+    gather: {resource: resin, base: 10, source: deposit}
+
+  spice_grove:
+    category: raw
+    workers: 8
+    cost: {timber: 30, stone: 20, gold: 80}
+    build_time: 3
+    gather: {resource: spice, base: 6, source: deposit}
+
+  # Processing buildings run in this file's order (recipe order).
+  sawmill:
+    category: refined
+    workers: 6
+    cost: {timber: 40, stone: 30, gold: 80}
+    build_time: 2
+    process: {inputs: {timber: 20}, outputs: {planks: 10}}
+
+  weavery:
+    category: refined
+    workers: 6
+    cost: {planks: 30, stone: 10, gold: 80}
+    build_time: 2
+    process: {inputs: {fiber: 15}, outputs: {canvas: 8}}
+
+  smelter:
+    category: refined
+    workers: 8
+    cost: {planks: 20, stone: 60, gold: 120}
+    build_time: 3
+    process: {inputs: {ore: 12, timber: 6}, outputs: {iron: 6}}
+
+  workshop:
+    category: refined
+    workers: 6
+    cost: {planks: 30, stone: 30, iron: 10, gold: 150}
+    build_time: 3
+    process: {inputs: {iron: 4, planks: 4}, outputs: {tools: 4}}
+
+  armory:
+    category: military
+    workers: 6
+    cost: {planks: 30, stone: 40, iron: 20, gold: 150}
+    build_time: 3
+    process: {inputs: {iron: 4, planks: 2}, outputs: {arms: 4}}
+
+  foundry:
+    category: refined
+    workers: 10
+    cost: {planks: 40, stone: 80, iron: 40, gold: 250}
+    build_time: 4
+    process: {inputs: {iron: 12}, outputs: {cannon: 2}}
+
+  harbor:
+    category: infrastructure
+    workers: 4
+    cost: {timber: 40, stone: 30, gold: 80}
+    build_time: 2
+    docks: {1: 4, 2: 8, 3: 16}
+
+  shipyard:
+    category: infrastructure
+    workers: 12
+    cost: {planks: 60, stone: 40, tools: 10, gold: 200}
+    build_time: 4
+    requires_building: harbor
+    ship_build_speed: {1: 1.0, 2: 0.75, 3: 0.5}   # build-time multiplier
+
+  warehouse:
+    category: infrastructure
+    workers: 2
+    cost: {planks: 30, stone: 30, gold: 60}
+    build_time: 2
+    storage: {1: 1000, 2: 2000, 3: 3500}
+
+  market:
+    category: infrastructure
+    workers: 4
+    cost: {planks: 30, stone: 20, gold: 100}
+    build_time: 2
+    commerce_mult: 1.5
+
+  counting_house:
+    category: infrastructure
+    workers: 2
+    cost: {planks: 20, stone: 40, gold: 150}
+    build_time: 2
+
+  barracks:
+    category: military
+    workers: 4
+    cost: {planks: 30, stone: 40, gold: 100}
+    build_time: 2
+
+  fort:
+    category: military
+    workers: 6
+    cost: {planks: 20, stone: 100, iron: 10, cannon: 4, gold: 200}
+    build_time: 4
+
+  watchtower:
+    category: military
+    workers: 2
+    cost: {planks: 20, stone: 30, gold: 60}
+    build_time: 2

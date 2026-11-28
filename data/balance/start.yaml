@@ -1,0 +1,9 @@
+# Starting package for a new player. See docs/11-players-onboarding-endgame.md 11.2.
+hall_level: 1
+buildings: [housing, farm, fishery, harbor]
+gatherer_preference: [lumber_camp, quarry]   # first one the island's deposits allow
+pop: 40
+goods: {timber: 200, stone: 200, food: 100, planks: 50}
+treasury_gold: 500
+bank_gold: 500
+ships: [sloop, merchantman]

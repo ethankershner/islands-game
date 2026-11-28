@@ -1,0 +1,37 @@
+# Simplified world generation for M1. See docs/03-world-and-the-storm.md 3.3 and 3.4.
+radius: 24                 # playable hex disk radius; beyond it is the Storm
+min_island_distance: 3
+placement_attempts: 4000
+target_islands: 90
+
+size_shares: {islet: 0.30, small: 0.35, medium: 0.25, large: 0.10}
+terrain_shares: {flat: 0.50, hilly: 0.35, cliffs: 0.15}
+harbor_shares: {poor: 0.25, fair: 0.50, good: 0.25}
+
+deposit_count:
+  islet: [1, 1]
+  small: [1, 2]
+  medium: [2, 3]
+  large: [2, 3]
+
+deposit_weights: {timber: 20, stone: 18, ore: 12, fiber: 14, resin: 12, spice: 5}
+ore_hilly_weight_bonus: 12
+richness_range: [0.6, 1.5]
+fertility_range: [0.0, 1.5]
+fishing_chance: 0.7
+fishing_range: [0.6, 1.3]
+
+# Rule 1: no island may have more than this many of the shipbuilding set.
+shipbuilding_set: [timber, fiber, resin, ore]
+max_shipbuilding_deposits: 2
+
+spawn:
+  size: small
+  min_fertility: 0.8
+  min_fishing: 0.8
+  needs_one_of: [timber, stone]
+  min_spawn_islands: 10
+
+name_syllables:
+  start: [Salt, Gull, Brine, Ash, Kel, Mar, Wren, Tor, Fen, Cor, Dun, Hal, Isk, Lor, Vel, Rook]
+  end: [reach, holm, wick, ey, mere, stone, haven, crag, fell, mouth, rock, isle, port, cairn]

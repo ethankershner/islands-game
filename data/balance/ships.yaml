@@ -1,0 +1,121 @@
+# Ship classes. See docs/06-ships-and-fleets.md 6.1 and 6.2.
+# speed: hexes per Tide. cost: whole units (+ gold). upkeep: gold per Tide.
+ships:
+  sloop:
+    speed: 5
+    hull: 40
+    guns: 4
+    cargo: 20
+    marines: 10
+    signature: 1
+    sight: {range: 4, quality: 10}
+    crew: 8
+    shipyard_level: 1
+    cost: {planks: 40, canvas: 20, resin: 10, iron: 5, cannon: 2, gold: 100}
+    build_time: 3
+    upkeep: 2
+
+  merchantman:
+    speed: 3
+    hull: 60
+    guns: 2
+    cargo: 150
+    marines: 10
+    signature: 3
+    sight: {range: 2, quality: 4}
+    crew: 12
+    shipyard_level: 1
+    cost: {planks: 80, canvas: 30, resin: 15, iron: 10, cannon: 1, gold: 200}
+    build_time: 4
+    upkeep: 4
+
+  settlers_barque:
+    speed: 3
+    hull: 70
+    guns: 0
+    cargo: 100
+    colonists: 40
+    marines: 0
+    signature: 3
+    sight: {range: 2, quality: 4}
+    crew: 15
+    shipyard_level: 1
+    cost: {planks: 100, canvas: 40, resin: 20, iron: 10, gold: 250}
+    build_time: 5
+    upkeep: 5
+
+  brigantine:
+    speed: 4
+    hull: 90
+    guns: 10
+    cargo: 60
+    marines: 30
+    signature: 2
+    sight: {range: 3, quality: 6}
+    crew: 20
+    shipyard_level: 2
+    cost: {planks: 90, canvas: 40, resin: 20, iron: 15, cannon: 5, gold: 300}
+    build_time: 5
+    upkeep: 6
+
+  corsair:
+    speed: 5
+    hull: 110
+    guns: 16
+    cargo: 50
+    marines: 50
+    signature: 1.5
+    sight: {range: 4, quality: 8}
+    crew: 30
+    shipyard_level: 2
+    requires_faction: brotherhood
+    cost: {planks: 110, canvas: 45, resin: 25, iron: 25, cannon: 8, gold: 400}
+    build_time: 5
+    upkeep: 8
+
+  frigate:
+    speed: 4
+    hull: 160
+    guns: 30
+    cargo: 40
+    marines: 60
+    signature: 3
+    sight: {range: 3, quality: 6}
+    crew: 40
+    shipyard_level: 2
+    cost: {planks: 150, canvas: 60, resin: 30, iron: 40, cannon: 15, gold: 600}
+    build_time: 7
+    upkeep: 12
+
+  galleon:
+    speed: 3
+    hull: 220
+    guns: 30
+    cargo: 200
+    marines: 80
+    signature: 5
+    sight: {range: 2, quality: 4}
+    crew: 50
+    shipyard_level: 3
+    cost: {planks: 250, canvas: 80, resin: 45, iron: 50, cannon: 15, gold: 900}
+    build_time: 9
+    upkeep: 18
+
+  ship_of_the_line:
+    speed: 2
+    hull: 400
+    guns: 70
+    cargo: 30
+    marines: 120
+    signature: 6
+    sight: {range: 2, quality: 4}
+    crew: 90
+    shipyard_level: 3
+    cost: {planks: 350, canvas: 100, resin: 60, iron: 100, cannon: 35, gold: 1500}
+    build_time: 12
+    upkeep: 30
+
+movement:
+  substeps: 12
+  min_crew_speed_factor: 0.4
+  min_crew_to_sail: 0.25

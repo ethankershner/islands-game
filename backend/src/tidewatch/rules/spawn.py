@@ -1,0 +1,64 @@
+"""Settling a player on a spawn island with the starting package (docs/11 11.2)."""
+
+from __future__ import annotations
+
+from tidewatch.balance import Balance
+from tidewatch.fixed import fp
+from tidewatch.model import Building, Fleet, Island, Player, Ship, World
+
+
+def add_player(world: World, name: str, kind: str = "human") -> Player:
+    p = Player(id=world.new_id(), name=name, kind=kind)
+    world.players[p.id] = p
+    return p
+
+
+def settle_home(world: World, player: Player, island: Island, balance: Balance) -> None:
+    start = balance.start
+    island.owner = player.id
+    island.settled = True
+    island.is_home = True
+    island.spawn = False
+    island.hall_level = int(start["hall_level"])
+    island.pop = int(start["pop"])
+    island.happiness = int(balance.population["happiness"]["default"])
+    island.treasury = fp(start["treasury_gold"])
+    island.storage = {str(k): fp(v) for k, v in start["goods"].items()}
+
+    types = [str(t) for t in start["buildings"]]
+    for pref in start["gatherer_preference"]:
+        if _deposit_ok(island, str(pref), balance):
+            types.append(str(pref))
+            break
+    for btype in types:
+        bid = world.new_id()
+        island.buildings[bid] = Building(bid, btype, 1)
+
+    player.home_island = island.id
+    player.bank_gold = fp(start["bank_gold"])
+
+    for cls in start["ships"]:
+        sdef = balance.ships[str(cls)]
+        ship = Ship(
+            world.new_id(),
+            sdef.name,
+            f"{sdef.name.replace('_', ' ').title()} of {island.name}",
+            sdef.hull,
+            sdef.crew,
+        )
+        fleet = Fleet(
+            id=world.new_id(),
+            owner=player.id,
+            name=ship.name,
+            q=island.q,
+            r=island.r,
+            home_island=island.id,
+            docked_island=island.id,
+        )
+        fleet.ships[ship.id] = ship
+        world.fleets[fleet.id] = fleet
+
+
+def _deposit_ok(island: Island, btype: str, balance: Balance) -> bool:
+    g = balance.buildings[btype].gather
+    return g is not None and g.source == "deposit" and island.deposits.get(g.resource, 0) > 0

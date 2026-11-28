@@ -52,7 +52,7 @@ These are decisions this draft **made on your behalf** to fill gaps in the conce
 10. ~~Target population~~: **answered.** From 5 humans to a few hundred, with NPCs filling the world (D4, D5).
 11. **Global Tide time:** with one world, someone always gets their Dispatch at an awkward local hour. Is a single fixed UTC time OK, or should we look at options such as two Tides a day at half the game-time step?
 
-12. **Starting food bug (found in review of 04):** a new player's island loses ~10 Food per Tide because the starting ships' crews weren't counted. The proposed fix is to add a Fishery to the starting buildings. This needs your call.
+12. ~~Starting food bug~~: **fixed.** A Fishery was added to the starting buildings, and spawn islands now require fishing grounds ≥ 0.8 (see [11](11-players-onboarding-endgame.md) 11.2).
 
 ## C. Items deferred on purpose
 

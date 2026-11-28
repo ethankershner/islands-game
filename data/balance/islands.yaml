@@ -1,0 +1,24 @@
+# Island sizes, storage and governance. See docs/03 3.2 and docs/04 4.3, 4.6, 4.7.
+sizes:
+  islet:  {slots: 4,  base_housing: 20, occupation_threshold: 15}
+  small:  {slots: 6,  base_housing: 30, occupation_threshold: 25}
+  medium: {slots: 9,  base_housing: 40, occupation_threshold: 40}
+  large:  {slots: 12, base_housing: 50, occupation_threshold: 60}
+
+terrain_defense:
+  flat: 0
+  hilly: 0.15
+  cliffs: 0.30
+
+storage:
+  hall_base: 500          # per resource, from the Governor's Hall
+
+governors_hall:
+  upgrades:
+    2: {cost: {planks: 100, stone: 150, tools: 20, gold: 500}, build_time: 6, governance_bonus: 2}
+    3: {cost: {planks: 200, stone: 300, tools: 60, gold: 1500}, build_time: 10, governance_bonus: 4}
+
+governance:
+  base_capacity: 3
+  production_penalty_per_extra_island: 0.05
+  happiness_penalty_per_extra_island: 5

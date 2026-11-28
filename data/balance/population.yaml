@@ -1,0 +1,29 @@
+# Population, happiness and commerce. See docs/04-islands-and-economy.md 4.2 and 4.4.
+food_per_pop: 0.5
+crew_food_per_head: 0.5
+crew_starvation_rate: 0.05
+
+growth_rate: 0.03
+growth_min: 1
+growth_surplus_threshold: 0.10     # food surplus must be >= 10% of consumption
+spice_per_pop: 0.05
+spice_growth_bonus: 0.01
+starvation_rate: 0.05
+overcrowding_rate: 0.02
+
+commerce_per_pop: 1                # gold per pop per Tide
+
+happiness:
+  default: 60
+  step: 5                          # max change per Tide toward the target
+  spice: 10
+  starvation: -20
+  unpaid_upkeep: -5
+  overcrowding: -10
+  effects:
+    low_threshold: 40
+    low_production: -0.10
+    unrest_threshold: 20
+    unrest_production: -0.25
+    high_threshold: 80
+    high_production: 0.05

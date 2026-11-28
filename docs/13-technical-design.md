@@ -54,7 +54,7 @@ Why Python for the backend:
 
 | Piece | Choice |
 |-------|--------|
-| Backend language | Python 3.12 |
+| Backend language | Python 3.13 |
 | Packaging and tooling | `uv` (dependencies and environments), `ruff` (lint and format), `pyright` (type checking) |
 | API + WebSocket | FastAPI, with Pydantic v2 models for orders, views and the OpenAPI schema |
 | Database | **SQLite** at first (a single file, trivial backups, fast enough for this scale), via SQLAlchemy 2.0 with Alembic migrations. Move to PostgreSQL only if concurrency becomes a problem. Keep a `world_id` column so that test worlds can live alongside the real one. |
@@ -67,13 +67,15 @@ Why Python for the backend:
 ### Repository layout
 
 ```
-backend/                 Python (uv workspace)
-  rules/                 game rules, formulas, balance-data loader (pure, no I/O)
-  engine/                Tide Engine: phases 0–14
-  npc/                   NPC Captain AI
-  server/                FastAPI app: API, WebSocket, Tide scheduler
-  cli/                   world runner + Player Text Interface (agent playtests)
-  analysis/              notebooks and report generation
+backend/                 Python project (uv), one package: tidewatch
+  src/tidewatch/
+    rules/               game rules and formulas (pure, no I/O)
+    engine/              Tide Engine (phases 0–14), Dispatch, world storage
+    worldgen.py          world generation
+    bots/                scripted test players (M1); NPC Captain AI later (npc/)
+    server/              FastAPI app: API, WebSocket, Tide scheduler (later)
+    cli.py               world runner + Player Text Interface (agent playtests)
+    analysis/            report generation (later; notebooks live alongside)
   tests/
 data/balance/            versioned balance files (YAML)
 frontend/                TypeScript web client

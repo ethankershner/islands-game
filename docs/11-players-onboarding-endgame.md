@@ -14,13 +14,15 @@ There is **one world**. Everyone who signs up joins it. There is no world or ser
 
 | Item | Amount |
 |------|--------|
-| Home Island | Small, fertility ≥ 0.8, +1 of {Timber, Stone} + 1 random deposit |
-| Buildings | Governor's Hall L1, Housing L1, Farm L1, Harbor L1, 1 gatherer for a local deposit |
+| Home Island | Small, fertility ≥ 0.8, fishing grounds ≥ 0.8, +1 of {Timber, Stone} + 1 random deposit |
+| Buildings | Governor's Hall L1, Housing L1, Farm L1, **Fishery L1**, Harbor L1, 1 gatherer for a local deposit (5 of 6 slots) |
 | Pop | 40 (cap 70) |
 | Goods | 200 Timber, 200 Stone, 100 Food, 50 Planks |
 | Gold | 500 in island treasury + 500 in Bank |
 | Ships | 1 Sloop, 1 Merchantman |
 | Nearby | A Free Port within 8 hexes |
+
+**Food check:** the Farm (≥ 20 Food) and the Fishery (≥ 14.4 Food) produce at least 34.4 Food per Tide. Pop eats 20, and the starting ships' 20 crew eat 10, for 30 in total. That leaves a surplus of at least 4.4 (about 15%), enough to grow. (The Fishery was added to fix a starvation bug found in review.)
 
 This is enough to join or start a faction and begin earning money (concept board). Founding a Commonwealth (1,000g, 3 founders) is possible for a group that joins together.
 

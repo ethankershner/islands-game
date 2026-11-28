@@ -1,0 +1,18 @@
+# Resources and base values (gold). See docs/04-islands-and-economy.md 4.1.
+raw: [food, timber, stone, ore, fiber, resin, spice]
+refined: [planks, canvas, iron, tools, arms, cannon]
+
+base_value:
+  food: 2
+  timber: 3
+  stone: 3
+  ore: 5
+  fiber: 4
+  resin: 5
+  spice: 20
+  planks: 8
+  canvas: 10
+  iron: 15
+  tools: 30
+  arms: 30
+  cannon: 60

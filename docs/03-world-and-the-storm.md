@@ -37,7 +37,7 @@ These rules enforce **Pillar 2: Interdependence**.
 2. **Spice** appears on only about 8% of islands, and never on Islets.
 3. **Ore** appears on about 25% of islands, weighted toward Hilly terrain.
 4. Every **Reach** must contain all 7 raw resources somewhere within it.
-5. Every **Home Island** (spawn island) has fertility ≥ 0.8, plus at least one of {Timber, Stone}.
+5. Every **Home Island** (spawn island) has fertility ≥ 0.8, fishing grounds with richness ≥ 0.8, plus at least one of {Timber, Stone}.
 6. Within any 8-hex radius of a spawn point, all of {Timber, Stone, Fiber, Resin, Ore} must exist across the nearby islands, either uninhabited or Free Port–tradeable.
 
 ## 3.4 Reach generation

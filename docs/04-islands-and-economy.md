@@ -126,6 +126,15 @@ Housing upgrades: L2 gives +80 housing and L3 gives +140. Fort: L2 has 25 guns, 
 
 Demolishing takes 1 Tide and refunds 25% of the materials. It frees the slot.
 
+### Construction rules
+
+- **One construction project at a time per island** (build, upgrade, demolish, or a Hall upgrade). Up to **3** projects can wait in the island's queue.
+- **Costs are paid when a project starts**, not when it's queued. If the materials or gold aren't there when its turn comes, the project waits, and the Dispatch says what is missing.
+- A queued **new building reserves its slot** straight away.
+- Build times count the Tide in which the project starts. A 1-Tide building ordered today is finished at the next Tide and produces from the Tide after.
+- A building being **upgraded keeps working** at its old level until the upgrade completes.
+- Ships are built separately, in the **Shipyard queue**: one ship at a time per Shipyard, with up to 3 waiting.
+
 ## 4.4 Gold
 
 ### Sources
