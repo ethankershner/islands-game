@@ -28,6 +28,7 @@ _FILES = (
     "start",
     "market",
     "npc",
+    "combat",
 )
 
 
@@ -155,10 +156,15 @@ class Balance:
     start: dict[str, Any]
     market: dict[str, Any]
     npc: dict[str, Any]
+    combat: dict[str, Any]
 
     def m(self, section: str, key: str) -> int:
         """A market.yaml value as fixed-point."""
         return fp(self.market[section][key])
+
+    def c(self, section: str, key: str) -> int:
+        """A combat.yaml value as fixed-point."""
+        return fp(self.combat[section][key])
 
     @property
     def resources(self) -> tuple[str, ...]:
@@ -291,4 +297,5 @@ def load_balance(directory: Path | str | None = None) -> Balance:
         start=data["start"],
         market=data["market"],
         npc=data["npc"],
+        combat=data["combat"],
     )

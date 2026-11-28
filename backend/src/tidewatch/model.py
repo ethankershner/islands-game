@@ -13,7 +13,7 @@ from typing import Any
 
 from tidewatch.hexgrid import Hex
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 @dataclass
@@ -94,6 +94,9 @@ class Island:
     ship_queue: list[Project] = field(default_factory=list)
     priorities: list[str] = field(default_factory=list)  # empty = balance default
     flags: dict[str, int] = field(default_factory=dict)  # e.g. unpaid_upkeep_tide
+    soldiers: int = 0
+    marines: int = 0  # trained marines waiting on the island to embark
+    training: list[dict[str, Any]] = field(default_factory=list)  # unit, count, remaining
 
     @property
     def hex(self) -> Hex:
@@ -126,6 +129,9 @@ class Island:
             "ship_queue": [p.to_dict() for p in self.ship_queue],
             "priorities": list(self.priorities),
             "flags": dict(sorted(self.flags.items())),
+            "soldiers": self.soldiers,
+            "marines": self.marines,
+            "training": [dict(sorted(t.items())) for t in self.training],
         }
 
     @classmethod
@@ -153,6 +159,9 @@ class Island:
             storage={str(k): int(v) for k, v in d["storage"].items()},
             priorities=[str(p) for p in d["priorities"]],
             flags={str(k): int(v) for k, v in d["flags"].items()},
+            soldiers=int(d["soldiers"]),
+            marines=int(d["marines"]),
+            training=[dict(t) for t in d["training"]],
         )
         for bd in d["buildings"]:
             b = Building.from_dict(bd)
@@ -169,6 +178,10 @@ class Ship:
     name: str
     hull: int
     crew: int
+    veterancy: int = 0  # battles survived, max 3 (docs/06 6.4)
+    dismasted: bool = False
+    fire: int = 0  # Tides of fire left
+    gun_damage: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -177,11 +190,25 @@ class Ship:
             "name": self.name,
             "hull": self.hull,
             "crew": self.crew,
+            "veterancy": self.veterancy,
+            "dismasted": self.dismasted,
+            "fire": self.fire,
+            "gun_damage": self.gun_damage,
         }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> Ship:
-        return cls(int(d["id"]), str(d["cls"]), str(d["name"]), int(d["hull"]), int(d["crew"]))
+        return cls(
+            int(d["id"]),
+            str(d["cls"]),
+            str(d["name"]),
+            int(d["hull"]),
+            int(d["crew"]),
+            int(d["veterancy"]),
+            bool(d["dismasted"]),
+            int(d["fire"]),
+            bool(d["gun_damage"]),
+        )
 
 
 @dataclass
@@ -199,6 +226,11 @@ class Fleet:
     cargo: dict[str, int] = field(default_factory=dict)  # fleet-wide hold, fixed-point
     # Freight contract cargo, kept apart from the owner's goods: contract id -> goods.
     contract_cargo: dict[int, dict[str, int]] = field(default_factory=dict)
+    stance: str = "balanced"  # aggressive | balanced | evasive | run_silent | boarding
+    mission: dict[str, Any] | None = None  # e.g. {"type": "raid", "island": 12}
+    battle: int | None = None  # ongoing battle id (the fleet cannot move)
+    surrender_cargo: bool = False  # give up half the cargo instead of fighting
+    marines: int = 0
 
     @property
     def hex(self) -> Hex:
@@ -223,6 +255,11 @@ class Fleet:
             "contract_cargo": {
                 str(cid): dict(sorted(g.items())) for cid, g in sorted(self.contract_cargo.items())
             },
+            "stance": self.stance,
+            "mission": self.mission,
+            "battle": self.battle,
+            "surrender_cargo": self.surrender_cargo,
+            "marines": self.marines,
         }
 
     @classmethod
@@ -242,6 +279,11 @@ class Fleet:
                 int(cid): {str(k): int(v) for k, v in g.items()}
                 for cid, g in d["contract_cargo"].items()
             },
+            stance=str(d["stance"]),
+            mission=d["mission"],
+            battle=d["battle"],
+            surrender_cargo=bool(d["surrender_cargo"]),
+            marines=int(d["marines"]),
         )
         for sd in d["ships"]:
             s = Ship.from_dict(sd)
@@ -259,6 +301,9 @@ class Player:
     state: str = "active"
     # NPC Captains only: archetype, traits (fixed-point 0..1000) and planner memory.
     npc: dict[str, Any] | None = None
+    protected_until: int = 0  # Harbor Charter: cannot be attacked before this Tide
+    eliminated_by: int | None = None
+    last_respawn_tide: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -269,6 +314,9 @@ class Player:
             "bank_gold": self.bank_gold,
             "state": self.state,
             "npc": self.npc,
+            "protected_until": self.protected_until,
+            "eliminated_by": self.eliminated_by,
+            "last_respawn_tide": self.last_respawn_tide,
         }
 
     @classmethod
@@ -281,6 +329,9 @@ class Player:
             bank_gold=int(d["bank_gold"]),
             state=str(d["state"]),
             npc=d["npc"],
+            protected_until=int(d["protected_until"]),
+            eliminated_by=d["eliminated_by"],
+            last_respawn_tide=d["last_respawn_tide"],
         )
 
 
@@ -378,6 +429,13 @@ class World:
     company_drift: dict[str, int] = field(default_factory=dict)
     # Last trade price per "port:resource" (fixed-point gold per unit) and its Tide.
     last_price: dict[str, list[int]] = field(default_factory=dict)
+    # Wars between players, keyed "low:high" player ids (factions replace players in M4).
+    wars: dict[str, dict[str, int]] = field(default_factory=dict)
+    war_announcements: list[dict[str, int]] = field(default_factory=list)
+    peace_offers: dict[str, int] = field(default_factory=dict)  # "from:to" -> Tide offered
+    battles: dict[int, dict[str, Any]] = field(default_factory=dict)  # ongoing battles
+    occupations: dict[int, dict[str, int]] = field(default_factory=dict)  # island -> state
+    chronicle: list[dict[str, Any]] = field(default_factory=list)
     _island_by_hex: dict[Hex, int] | None = field(default=None, repr=False, compare=False)
 
     def new_id(self) -> int:
@@ -434,6 +492,12 @@ class World:
             "contracts": [c.to_dict() for _, c in sorted(self.contracts.items())],
             "company_drift": dict(sorted(self.company_drift.items())),
             "last_price": dict(sorted(self.last_price.items())),
+            "wars": dict(sorted(self.wars.items())),
+            "war_announcements": list(self.war_announcements),
+            "peace_offers": dict(sorted(self.peace_offers.items())),
+            "battles": {str(k): v for k, v in sorted(self.battles.items())},
+            "occupations": {str(k): v for k, v in sorted(self.occupations.items())},
+            "chronicle": list(self.chronicle),
         }
 
     @classmethod
@@ -470,6 +534,16 @@ class World:
             w.contracts[c.id] = c
         w.company_drift = {str(k): int(v) for k, v in d["company_drift"].items()}
         w.last_price = {str(k): [int(x) for x in v] for k, v in d["last_price"].items()}
+        w.wars = {str(k): {str(a): int(b) for a, b in v.items()} for k, v in d["wars"].items()}
+        w.war_announcements = [
+            {str(a): int(b) for a, b in x.items()} for x in d["war_announcements"]
+        ]
+        w.peace_offers = {str(k): int(v) for k, v in d["peace_offers"].items()}
+        w.battles = {int(k): v for k, v in d["battles"].items()}
+        w.occupations = {
+            int(k): {str(a): int(b) for a, b in v.items()} for k, v in d["occupations"].items()
+        }
+        w.chronicle = list(d["chronicle"])
         return w
 
     def to_json(self) -> str:

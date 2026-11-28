@@ -24,6 +24,12 @@ Order types::
      "reward": 40, "deadline": 8}                       # optional "collateral"
     {"type": "accept_freight", "contract": 90, "fleet": 7}
     {"type": "cancel_freight", "contract": 90}
+    {"type": "declare_war", "target": 41}
+    {"type": "offer_peace", "target": 41}
+    {"type": "fleet_options", "fleet": 7, "stance": "aggressive", "surrender_cargo": false}
+    {"type": "raid",     "fleet": 7, "island": 12}      # also "occupy", "blockade"
+    {"type": "patrol",   "fleet": 7, "center": [3, -2], "radius": 3}   # also "plunder"
+    {"type": "cancel_mission", "fleet": 7}
 """
 
 from __future__ import annotations
@@ -57,6 +63,15 @@ ORDER_TYPES = (
     "post_freight",
     "accept_freight",
     "cancel_freight",
+    "declare_war",
+    "offer_peace",
+    "fleet_options",
+    "raid",
+    "occupy",
+    "blockade",
+    "patrol",
+    "plunder",
+    "cancel_mission",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -67,6 +82,15 @@ ORDER_PHASE = {
     "post_freight": 7,
     "accept_freight": 7,
     "cancel_freight": 7,
+    "declare_war": 1,
+    "offer_peace": 1,
+    "fleet_options": 3,
+    "raid": 3,
+    "occupy": 3,
+    "blockade": 3,
+    "patrol": 3,
+    "plunder": 3,
+    "cancel_mission": 3,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -81,6 +105,8 @@ ORDER_PHASE = {
 }
 
 ISLAND_ORDERS = ("build", "upgrade", "demolish", "upgrade_hall", "build_ship", "set_priorities")
+MISSION_ORDERS = ("raid", "occupy", "blockade", "patrol", "plunder", "cancel_mission")
+STANCES = ("aggressive", "balanced", "evasive", "run_silent", "boarding")
 
 
 class OrderError(ValueError):
@@ -198,6 +224,10 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
 
     if otype in ISLAND_ORDERS:
         return _validate_island_order(world, balance, pid, order, otype)
+    if otype in ("declare_war", "offer_peace"):
+        return _validate_diplomacy(world, pid, order, otype)
+    if otype == "fleet_options" or otype in MISSION_ORDERS:
+        return _validate_military(world, balance, pid, order, otype)
     if otype in ("move", "load", "unload"):
         return _validate_fleet_order(world, balance, pid, order, otype)
 
@@ -336,11 +366,82 @@ def _validate_island_order(
     return []
 
 
+def _validate_diplomacy(world: World, pid: int, order: dict[str, Any], otype: str) -> list[str]:
+    from tidewatch.rules.diplomacy import announced, at_war, is_protected
+
+    target = _int(order, "target")
+    other = world.players.get(target)
+    if other is None or target == pid or other.state in ("departed",):
+        return [f"no such captain {target}"]
+    if otype == "declare_war":
+        if at_war(world, pid, target) or announced(world, pid, target):
+            return [f"you are already at war with {other.name}"]
+        if is_protected(world, target):
+            return [f"{other.name} is under a Harbor Charter until Tide {other.protected_until}"]
+        return []
+    if not at_war(world, pid, target):
+        return [f"you are not at war with {other.name}"]
+    return []
+
+
+def _validate_military(
+    world: World, balance: Balance, pid: int, order: dict[str, Any], otype: str
+) -> list[str]:
+    from tidewatch.rules.diplomacy import at_war
+
+    fleet = _own_fleet(world, pid, order)
+    if otype == "fleet_options":
+        stance = order.get("stance")
+        if stance is not None and stance not in STANCES:
+            return [f"stance must be one of {', '.join(STANCES)}"]
+        sc = order.get("surrender_cargo")
+        if sc is not None and not isinstance(sc, bool):
+            return ["'surrender_cargo' must be true or false"]
+        if stance is None and sc is None:
+            return ["give a 'stance' and/or 'surrender_cargo'"]
+        return []
+    if otype == "cancel_mission":
+        return [] if fleet.mission else ["the fleet has no mission"]
+    if fleet.battle is not None:
+        return ["the fleet is locked in battle"]
+    if otype in ("raid", "occupy", "blockade"):
+        isl = _island(world, order, "island")
+        if not isl.settled or isl.owner is None:
+            return [f"{isl.name} has no owner to attack"]
+        if isl.owner == pid:
+            return [f"{isl.name} is your own island"]
+        if not at_war(world, pid, isl.owner):
+            return [f"you are not at war with {world.players[isl.owner].name}"]
+        if otype in ("raid", "occupy") and fleet.marines <= 0 and otype != "blockade":
+            return ["the fleet carries no marines (embark some first)"]
+        if plan_route(world, fleet, [isl.hex]) is None:
+            return ["no route to that island"]
+        return []
+    # patrol / plunder
+    center = order.get("center")
+    if (
+        not isinstance(center, list)
+        or len(center) != 2
+        or not all(isinstance(x, int) and not isinstance(x, bool) for x in center)
+    ):
+        raise OrderError("'center' must be [q, r]")
+    radius = order.get("radius", 3)
+    if isinstance(radius, bool) or not isinstance(radius, int) or not 0 <= radius <= 3:
+        return ["'radius' must be 0 to 3"]
+    if not is_open_sea(world, (center[0], center[1])):
+        return ["the patrol centre must be open sea"]
+    if plan_route(world, fleet, [(center[0], center[1])]) is None:
+        return ["no route to the patrol area"]
+    return []
+
+
 def _validate_fleet_order(
     world: World, balance: Balance, pid: int, order: dict[str, Any], otype: str
 ) -> list[str]:
     fleet = _own_fleet(world, pid, order)
     if otype == "move":
+        if fleet.battle is not None:
+            return ["the fleet is locked in battle"]
         waypoints = parse_waypoints(world, order.get("to"))
         errors: list[str] = []
         for wp in waypoints:
@@ -386,6 +487,15 @@ _KEEP = {
     "post_freight": ("origin", "dest", "goods", "reward", "collateral", "deadline"),
     "accept_freight": ("contract", "fleet"),
     "cancel_freight": ("contract",),
+    "declare_war": ("target",),
+    "offer_peace": ("target",),
+    "fleet_options": ("fleet", "stance", "surrender_cargo"),
+    "raid": ("fleet", "island"),
+    "occupy": ("fleet", "island"),
+    "blockade": ("fleet", "island"),
+    "patrol": ("fleet", "center", "radius"),
+    "plunder": ("fleet", "center", "radius"),
+    "cancel_mission": ("fleet",),
 }
 
 

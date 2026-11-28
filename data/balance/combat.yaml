@@ -1,0 +1,92 @@
+# Combat, raids, occupation, blockades and colonization. See docs/07-combat-raids-colonization.md.
+battle:
+  rounds_per_tide: 3
+  random_min: 0.85
+  random_max: 1.15
+  damaged_fire_floor: 0.5        # fire = guns x (0.5 + 0.5 x hull%)
+  finishing_weight: 1.25         # extra fire on ships below 50% hull
+  crit_threshold: 0.15           # a round's damage above this share of max hull may crit
+  crit_chance: 0.10
+  sink_crew_survival: 0.5        # half the crew of a sunk ship make it home
+  capture_hull: 0.20
+  prize_crew: 0.25               # of the captured ship's crew, taken from the captor's marines
+  veterancy_bonus: 0.05          # damage and withdrawal, per rank
+  veterancy_max: 3
+  engage_power_ratio: 0.8        # Balanced fleets engage if own power >= 0.8 x enemy power
+  major_battle_ships: 10         # Chronicle threshold
+  major_battle_hull: 1000
+
+stances:
+  aggressive: {damage: 1.10, withdraw_at: 0.70, evade: -0.20, withdraw_bonus: 0.0}
+  balanced:   {damage: 1.00, withdraw_at: 0.40, evade: 0.0, withdraw_bonus: 0.0}
+  evasive:    {damage: 0.80, withdraw_at: 0.15, evade: 0.20, withdraw_bonus: 0.20}
+  run_silent: {damage: 0.80, withdraw_at: 0.15, evade: 0.30, withdraw_bonus: 0.20}
+  boarding:   {damage: 0.80, withdraw_at: 0.40, evade: 0.0, withdraw_bonus: 0.0}
+
+evade: {base: 0.30, per_speed: 0.15, min: 0.05, max: 0.90}
+withdraw: {base: 0.50, per_speed: 0.15, min: 0.10, max: 0.95}
+
+crits:
+  dismasted_speed: 0.5
+  fire_tides: 2
+  fire_damage: 0.10              # of max hull per Tide while burning
+  gun_damage: 0.7                # guns multiplier
+
+repair:
+  shipyard_rate: 0.10            # of max hull per Tide
+  harbor_rate: 0.05
+  cost_per_10_hull: {planks: 2, resin: 1}
+
+island:
+  militia_share: 0.20
+  militia_strength: 0.5
+  soldier_strength: 1.0
+  marine_strength: 1.0
+  fort_guns: {1: 10, 2: 25, 3: 50}
+  fort_garrison_mult: 1.2
+  fort_recovery: 0.20            # fort guns recover this share per Tide after damage
+  soldier_upkeep: 0.5
+  train_time: 2
+  train_cost: {arms: 1}          # plus 1 pop per unit
+
+raid:
+  loot_share: 0.30
+  warehouse_protection: 0.5
+  gold_share: 0.30
+  pop_loss_min: 0.10
+  pop_loss_max: 0.20
+  building_damage_chance: 0.15
+  ravaged_tides: 3
+  ravaged_production: -0.25
+  ravaged_happiness: -20
+  stripped_tides: 5
+  stripped_loot_share: 0.10
+
+occupation:
+  tides: 3
+  min_marines: 10
+  fleet_within: 2
+  unrest_tides: 10
+  unrest_production: -0.30
+
+blockade:
+  starve_after: 3                # Tides of blockade before food imports stop and happiness falls
+  happiness_per_tide: -5
+
+plunder:
+  surrender_share: 0.5
+
+colonize:
+  colonists: 40
+  kit: {planks: 100, tools: 20, food: 150}
+  fee: 200
+  fee_per_island: 0.25
+  founding_tides: 5
+  min_distance_to_others: 2
+  cancel_marines: 5
+
+protection:
+  new_player_tides: 14
+  respawn_tides: 7
+  respawn_min_distance: 10
+  respawn_farming_window: 30

@@ -31,10 +31,19 @@ def test_newcomer_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert "Co. buys" in market and "timber" in market
 
     orders = tmp_path / "o.json"
-    orders.write_text(json.dumps([
-        {"type": "deposit", "island": home, "amount": 100},  # F3: courier, no Counting House
-        {"type": "build", "island": home, "building": "housing"},
-    ]), encoding="utf-8")
+    orders.write_text(
+        json.dumps(
+            [
+                {
+                    "type": "deposit",
+                    "island": home,
+                    "amount": 100,
+                },  # F3: courier, no Counting House
+                {"type": "build", "island": home, "building": "housing"},
+            ]
+        ),
+        encoding="utf-8",
+    )
     _run(capsys, "--world", w, "orders", str(pid), str(orders))
     _run(capsys, "--world", w, "advance", "1")
     dispatch = _run(capsys, "--world", w, "dispatch", str(pid))

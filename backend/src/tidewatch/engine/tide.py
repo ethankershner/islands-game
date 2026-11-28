@@ -12,16 +12,18 @@ from typing import Any
 
 from tidewatch.balance import Balance
 from tidewatch.engine.dispatch import Dispatch, IslandSummary
-from tidewatch.fixed import fmt, fp
+from tidewatch.fixed import fmt, fp, mul
+from tidewatch.hexgrid import distance
 from tidewatch.model import World
-from tidewatch.rules import bank, freight, market
+from tidewatch.rng import Rng
+from tidewatch.rules import bank, combat, diplomacy, freight, market
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
 from tidewatch.rules.economy import IslandLedger, run_economy
 from tidewatch.rules.events import CRITICAL, ECONOMY, ORDERS, RESULTS, EventLog
 from tidewatch.rules.governance import extra_islands
-from tidewatch.rules.movement import move_fleet, plan_route
+from tidewatch.rules.movement import move_all, plan_route
 from tidewatch.rules.population import PopResult, feed_crews, update_population
 from tidewatch.rules.production import ProductionResult, run_production
 
@@ -56,6 +58,8 @@ class TideContext:
     population: dict[int, PopResult] = field(default_factory=dict)
     ledgers: dict[int, IslandLedger] = field(default_factory=dict)
     market_result: market.ClearResult | None = None
+    contacts: list[Any] = field(default_factory=list)
+    battles: list[Any] = field(default_factory=list)
     construction_spent: dict[int, int] = field(default_factory=dict)
     bank_moves: dict[int, int] = field(default_factory=dict)  # island -> treasury change
     dispatches: dict[int, Dispatch] = field(default_factory=dict)
@@ -90,21 +94,117 @@ def phase_lock(ctx: TideContext) -> None:
     w.pending_orders = {}
 
 
+def phase_diplomacy(ctx: TideContext) -> None:
+    w = ctx.world
+    diplomacy.activate_wars(w, ctx.tide, ctx.log)
+    for pid, order in ctx.orders_for(1):
+        if not ctx.revalidate(pid, order):
+            continue
+        if order["type"] == "declare_war":
+            diplomacy.declare_war(w, pid, order["target"], ctx.tide, ctx.log)
+        else:
+            diplomacy.offer_peace(w, pid, order["target"], ctx.tide, ctx.log)
+
+
+def _hostile_fn(world: World) -> Callable[[int, int], bool]:
+    return lambda a, b: diplomacy.hostile(world, a, b)
+
+
+def _apply_fleet_order(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
+    w = ctx.world
+    fleet = w.fleets[order["fleet"]]
+    otype = order["type"]
+    if otype == "move":
+        route = plan_route(w, fleet, ords.parse_waypoints(w, order["to"]))
+        assert route is not None
+        fleet.path = route
+        fleet.progress = 0
+        fleet.mission = None
+        ctx.log.add(pid, ORDERS, f"{fleet.name}: setting sail ({len(route)} hexes)", fleet=fleet.id)
+    elif otype == "fleet_options":
+        if order.get("stance") is not None:
+            fleet.stance = order["stance"]
+        if order.get("surrender_cargo") is not None:
+            fleet.surrender_cargo = bool(order["surrender_cargo"])
+        ctx.log.add(
+            pid,
+            ORDERS,
+            f"{fleet.name}: stance {fleet.stance}"
+            + (", will surrender cargo" if fleet.surrender_cargo else ""),
+        )
+    elif otype == "cancel_mission":
+        fleet.mission = None
+        fleet.path = []
+        ctx.log.add(pid, ORDERS, f"{fleet.name}: mission cancelled")
+    elif otype in ("raid", "occupy", "blockade"):
+        isl = w.islands[order["island"]]
+        fleet.mission = {"type": otype, "island": isl.id, "since": ctx.tide}
+        fleet.path = []
+        ctx.log.add(pid, ORDERS, f"{fleet.name}: {otype} {isl.name}")
+    else:  # patrol / plunder
+        c = order["center"]
+        fleet.mission = {
+            "type": otype,
+            "q": int(c[0]),
+            "r": int(c[1]),
+            "radius": int(order.get("radius", 3)),
+            "since": ctx.tide,
+        }
+        fleet.path = []
+        ctx.log.add(pid, ORDERS, f"{fleet.name}: {otype} around {list(c)}")
+
+
+def _steer_missions(ctx: TideContext) -> None:
+    """Point fleets with missions at their targets for this Tide's movement."""
+    w = ctx.world
+    for _, fleet in sorted(w.fleets.items()):
+        m = fleet.mission
+        if not m or fleet.battle is not None:
+            continue
+        if m["type"] in ("raid", "occupy", "blockade"):
+            isl = w.islands.get(int(m["island"]))
+            if isl is None or isl.owner is None or not diplomacy.at_war(w, fleet.owner, isl.owner):
+                ctx.log.add(fleet.owner, RESULTS, f"{fleet.name}: mission over (no longer at war)")
+                fleet.mission = None
+                continue
+            if fleet.hex != isl.hex and not fleet.path:
+                route = plan_route(w, fleet, [isl.hex])
+                if route is not None:
+                    fleet.path = route
+        elif m["type"] in ("patrol", "plunder"):
+            center = (int(m["q"]), int(m["r"]))
+            radius = int(m["radius"])
+            targets = [
+                f
+                for _, f in sorted(w.fleets.items())
+                if f.owner != fleet.owner
+                and f.docked_island is None
+                and diplomacy.hostile(w, fleet.owner, f.owner)
+                and distance(f.hex, center) <= radius
+            ]
+            if m["type"] == "plunder":
+                targets = [f for f in targets if f.cargo_used() > 0] or targets
+            if targets:
+                prey = min(targets, key=lambda f: (distance(f.hex, fleet.hex), f.id))
+                route = plan_route(w, fleet, [prey.hex])
+                if route is not None:
+                    fleet.path = route
+            elif fleet.hex != center and not fleet.path:
+                route = plan_route(w, fleet, [center])
+                if route is not None:
+                    fleet.path = route
+
+
 def phase_movement(ctx: TideContext) -> None:
     w, b = ctx.world, ctx.balance
     for pid, order in ctx.orders_for(3):
         if not ctx.revalidate(pid, order):
             continue
-        fleet = w.fleets[order["fleet"]]
-        route = plan_route(w, fleet, ords.parse_waypoints(w, order["to"]))
-        assert route is not None
-        fleet.path = route
-        fleet.progress = 0
-        ctx.log.add(pid, ORDERS, f"{fleet.name}: setting sail ({len(route)} hexes)", fleet=fleet.id)
-    for _, fleet in sorted(w.fleets.items()):
-        if not fleet.path:
-            continue
-        res = move_fleet(w, fleet, b)
+        _apply_fleet_order(ctx, pid, order)
+    _steer_missions(ctx)
+    results, ctx.contacts = move_all(w, b, _hostile_fn(w))
+    for fid, res in sorted(results.items()):
+        fleet = w.fleets[fid]
         if res.arrived_island is not None:
             isl = w.islands[res.arrived_island]
             ctx.log.add(fleet.owner, RESULTS, f"{fleet.name} arrived at {isl.name}", fleet=fleet.id)
@@ -120,6 +220,118 @@ def phase_movement(ctx: TideContext) -> None:
                 f"{len(fleet.path)} to go",
                 fleet=fleet.id,
             )
+
+
+def _plunder(ctx: TideContext, out: combat.BattleOutcome, fa: list[Any], fb: list[Any]) -> None:
+    """A side on a plunder mission takes half the cargo of a beaten side that got away."""
+    share = ctx.balance.c("plunder", "surrender_share")
+    for winners, losers, lost_side in ((fa, fb, "b"), (fb, fa, "a")):
+        if out.result not in (f"{lost_side}_withdrew",) or not losers:
+            continue
+        raiders = [f for f in winners if f.mission and f.mission.get("type") == "plunder"]
+        if raiders:
+            _take_cargo(ctx, raiders, losers, share)
+
+
+def _take_cargo(ctx: TideContext, takers: list[Any], victims: list[Any], share: int) -> int:
+    b = ctx.balance
+    total = 0
+    for v in victims:
+        for res, q in sorted(v.cargo.items()):
+            want = mul(q, share)
+            for t in takers:
+                room = ords.cargo_capacity(t, b) - t.cargo_used()
+                n = min(want, room)
+                if n <= 0:
+                    continue
+                v.cargo[res] -= n
+                add_goods(t.cargo, res, n)
+                want -= n
+                total += n
+    if total:
+        names = ", ".join(sorted({v.name for v in victims}))
+        ctx.log.add(takers[0].owner, RESULTS, f"Plundered {fmt(total)} units of cargo from {names}")
+        ctx.log.add(
+            victims[0].owner, CRITICAL, f"{names}: lost {fmt(total)} units of cargo to raiders"
+        )
+    return total
+
+
+def phase_sea_combat(ctx: TideContext) -> None:
+    w, b = ctx.world, ctx.balance
+    outcomes: list[combat.BattleOutcome] = []
+    for _, battle in sorted(w.battles.items()):
+        if not diplomacy.at_war(w, int(battle["a"]), int(battle["b"])):
+            continue
+        outcomes.append(
+            combat.resolve_battle(
+                w, b, battle, ctx.tide, lambda o, fa, fb: _plunder(ctx, o, fa, fb)
+            )
+        )
+    seen: set[tuple[int, int, int, int]] = set()
+    for c in ctx.contacts:
+        k = (c.hex[0], c.hex[1], c.a, c.b)
+        if k in seen:
+            continue
+        seen.add(k)
+        side = {
+            pid: [
+                f
+                for _, f in sorted(w.fleets.items())
+                if f.owner == pid
+                and f.hex == c.hex
+                and f.battle is None
+                and f.ships
+                and (f.docked_island is None)
+            ]
+            for pid in (c.a, c.b)
+        }
+        fa, fb = side[c.a], side[c.b]
+        if not fa or not fb:
+            continue
+        wa, wb = combat.wants_to_fight(fa, fb, b), combat.wants_to_fight(fb, fa, b)
+        names = {c.a: w.players[c.a].name, c.b: w.players[c.b].name}
+        if not wa and not wb:
+            for me, them in ((c.a, c.b), (c.b, c.a)):
+                ctx.log.add(
+                    me, RESULTS, f"Passed {names[them]}'s ships at {list(c.hex)} without a fight"
+                )
+            continue
+        if wa != wb:
+            evader, pursuer = (fb, fa) if wa else (fa, fb)
+            e_pid, p_pid = evader[0].owner, pursuer[0].owner
+            if any(f.surrender_cargo for f in evader):
+                taken = _take_cargo(ctx, pursuer, evader, b.c("plunder", "surrender_share"))
+                ctx.log.add(
+                    e_pid, CRITICAL, f"Surrendered cargo to {names[p_pid]} at {list(c.hex)}"
+                )
+                if taken == 0:
+                    ctx.log.add(
+                        p_pid, RESULTS, f"{names[e_pid]} surrendered, but had nothing to take"
+                    )
+                continue
+            rng = Rng(w.seed, ctx.tide, "evade", c.hex[0], c.hex[1], c.a, c.b)
+            if rng.chance(combat.evade_chance(evader, pursuer, b)):
+                ctx.log.add(e_pid, RESULTS, f"Evaded {names[p_pid]}'s ships at {list(c.hex)}")
+                ctx.log.add(p_pid, RESULTS, f"{names[e_pid]}'s ships escaped at {list(c.hex)}")
+                continue
+        battle = combat.start_battle(w, c.a, c.b, c.hex, fa, fb, ctx.tide)
+        outcomes.append(
+            combat.resolve_battle(w, b, battle, ctx.tide, lambda o, x, y: _plunder(ctx, o, x, y))
+        )
+    for out in outcomes:
+        combat.report(w, out, ctx.log)
+        if combat.is_major(out, b) and out.result != "continues":
+            diplomacy.chronicle(
+                w,
+                ctx.tide,
+                "battle",
+                f"Battle at {list(out.hex)}: {w.players[out.a].name} vs {w.players[out.b].name} "
+                f"({out.result.replace('_', ' ')})",
+                a=out.a,
+                b=out.b,
+            )
+    ctx.battles = outcomes
 
 
 def _load_unload(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
@@ -276,6 +488,7 @@ def phase_construction(ctx: TideContext) -> None:
         after = isl.treasury + (bank.bank_gold if bank is not None else 0)
         if before > after:
             ctx.construction_spent[isl.id] = before - after
+    combat.burn_and_repair(w, b, ctx.log)
 
 
 def phase_population(ctx: TideContext) -> None:
@@ -416,11 +629,11 @@ def _noop(ctx: TideContext) -> None:
 
 PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
     0: phase_lock,
-    1: _noop,
+    1: phase_diplomacy,
     2: _noop,
     3: phase_movement,
     4: _noop,
-    5: _noop,
+    5: phase_sea_combat,
     6: _noop,
     7: phase_cargo,
     8: phase_production,
