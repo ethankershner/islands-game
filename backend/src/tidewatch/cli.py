@@ -545,6 +545,19 @@ def cmd_sim(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    """Run the HTTP API (and the built web client, if present) for local play."""
+    import uvicorn
+
+    from tidewatch.server.app import create_app
+
+    static = Path(args.static) if args.static else Path(__file__).parents[3] / "frontend" / "dist"
+    app = create_app(args.world, args.balance, static, dev=args.dev)
+    print(f"Tidewatch on http://{args.host}:{args.port} (world {args.world}, dev={args.dev})")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tidewatch", description="Tidewatch world runner")
     parser.add_argument("--world", default=str(DEFAULT_WORLD), help="world directory")
@@ -653,6 +666,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--bots", type=int, default=0, help="scripted test players")
     p.add_argument("--out", default=None, help="output directory")
     p.set_defaults(func=cmd_sim)
+
+    p = add("serve", "run the HTTP API and web client for local play")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--dev", action="store_true", help="enable POST /api/dev/advance")
+    p.add_argument("--static", default=None, help="built web client (default: frontend/dist)")
+    p.set_defaults(func=cmd_serve)
 
     p = add("clear-orders", "drop a player's pending orders")
     p.add_argument("player", type=int)

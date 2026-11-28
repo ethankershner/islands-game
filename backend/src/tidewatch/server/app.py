@@ -1,0 +1,296 @@
+"""HTTP API for the web client (M5; docs/13 13.1).
+
+A thin layer over the same functions the Player Text Interface (CLI) uses, so the web
+client sees exactly what a player may see: own assets, public geography and intel.
+Fog of war is applied here, server-side. Nothing hidden is ever serialised.
+
+Local development only for now: the player is chosen by id in the path, with no
+accounts. ``TIDEWATCH_DEV=1`` also enables ``POST /api/dev/advance`` to resolve a Tide.
+The world on disk stays the source of truth, so the CLI and the server can be used
+side by side.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from tidewatch.balance import Balance, load_balance
+from tidewatch.engine import store
+from tidewatch.fixed import fmt
+from tidewatch.model import World
+from tidewatch.rules import intel
+from tidewatch.rules import orders as ords
+
+
+class OrderIn(BaseModel):
+    order: dict[str, Any]
+
+
+class MessageIn(BaseModel):
+    to: int
+    text: str
+
+
+class OrderResult(BaseModel):
+    ok: bool
+    errors: list[str]
+    pending: list[dict[str, Any]]
+
+
+class _Game:
+    """Loads the world per request (cheap at this scale) under one lock."""
+
+    def __init__(self, world_dir: Path, balance_dir: Path | None) -> None:
+        self.world_dir = world_dir
+        self.balance: Balance = load_balance(balance_dir) if balance_dir else load_balance()
+        self.lock = threading.Lock()
+
+    def load(self) -> World:
+        try:
+            return store.load_world(self.world_dir)
+        except FileNotFoundError as e:
+            raise HTTPException(503, str(e)) from e
+
+    def save(self, world: World) -> None:
+        store.save_world(self.world_dir, world)
+
+
+def _player(world: World, pid: int) -> None:
+    p = world.players.get(pid)
+    if p is None or p.kind == "npc":
+        raise HTTPException(404, f"no player {pid}")
+
+
+def create_app(
+    world_dir: Path | str | None = None,
+    balance_dir: Path | str | None = None,
+    static_dir: Path | str | None = None,
+    dev: bool | None = None,
+) -> FastAPI:
+    from tidewatch.cli import _ports, player_view
+
+    wd = Path(world_dir or os.environ.get("TIDEWATCH_WORLD", "worlds/dev"))
+    bd = balance_dir or os.environ.get("TIDEWATCH_BALANCE")
+    game = _Game(wd, Path(bd) if bd else None)
+    dev_mode = dev if dev is not None else os.environ.get("TIDEWATCH_DEV") == "1"
+    app = FastAPI(title="Tidewatch", version="0.5.0")
+
+    @app.get("/api/world")
+    def world_info() -> dict[str, Any]:
+        w = game.load()
+        return {
+            "tide": w.tide,
+            "radius": w.radius,
+            "dev": dev_mode,
+            "players": [
+                {"id": p.id, "name": p.name}
+                for _, p in sorted(w.players.items())
+                if p.kind != "npc" and p.state != "departed"
+            ],
+        }
+
+    @app.get("/api/map")
+    def world_map() -> dict[str, Any]:
+        """Public geography: every island within the Storm Wall, and who owns it."""
+        w = game.load()
+        return {
+            "radius": w.radius,
+            "islands": [
+                {
+                    "id": i.id,
+                    "name": i.name,
+                    "hex": [i.q, i.r],
+                    "size": i.size,
+                    "terrain": i.terrain,
+                    "owner": i.owner,
+                    "owner_name": w.players[i.owner].name if i.owner in w.players else None,
+                    "free_port": i.npc_type == "free_port",
+                    "settled": i.settled,
+                }
+                for _, i in sorted(w.islands.items())
+            ],
+        }
+
+    @app.get("/api/players/{pid}/view")
+    def view(pid: int) -> dict[str, Any]:
+        w = game.load()
+        _player(w, pid)
+        v = player_view(w, game.balance, pid)
+        v.pop("known_islands", None)
+        return v
+
+    @app.get("/api/players/{pid}/dispatch")
+    def dispatch(pid: int, tide: int | None = None) -> dict[str, Any]:
+        import json
+
+        w = game.load()
+        _player(w, pid)
+        t = tide if tide is not None else w.tide
+        path = store.dispatch_dir(game.world_dir, t) / f"{pid}.json"
+        if t < 1 or not path.exists():
+            raise HTTPException(404, f"no Dispatch for Tide {t}")
+        d = json.loads(path.read_text(encoding="utf-8"))
+        d["text"] = store.read_dispatch(game.world_dir, t, pid)
+        return d
+
+    @app.get("/api/players/{pid}/intel")
+    def intel_ledger(pid: int) -> list[dict[str, Any]]:
+        w = game.load()
+        _player(w, pid)
+        reps = sorted(intel.known_reports(w, pid), key=lambda r: (-int(r["tide"]), int(r["id"])))
+        return [intel.client_view(r) for r in reps]
+
+    @app.get("/api/players/{pid}/orders")
+    def pending(pid: int) -> list[dict[str, Any]]:
+        w = game.load()
+        _player(w, pid)
+        return list(w.pending_orders.get(pid, []))
+
+    @app.post("/api/players/{pid}/orders/preview")
+    def preview(pid: int, body: OrderIn) -> OrderResult:
+        w = game.load()
+        _player(w, pid)
+        errors = ords.validate(w, game.balance, pid, body.order)
+        return OrderResult(ok=not errors, errors=errors, pending=w.pending_orders.get(pid, []))
+
+    @app.post("/api/players/{pid}/orders")
+    def submit(pid: int, body: OrderIn) -> OrderResult:
+        with game.lock:
+            w = game.load()
+            _player(w, pid)
+            errors = ords.validate(w, game.balance, pid, body.order)
+            if not errors:
+                w.pending_orders.setdefault(pid, []).append(
+                    ords.normalize(w, game.balance, body.order)
+                )
+                game.save(w)
+            return OrderResult(ok=not errors, errors=errors, pending=w.pending_orders.get(pid, []))
+
+    @app.delete("/api/players/{pid}/orders/{index}")
+    def cancel(pid: int, index: int) -> OrderResult:
+        with game.lock:
+            w = game.load()
+            _player(w, pid)
+            mine = w.pending_orders.get(pid, [])
+            if not 0 <= index < len(mine):
+                raise HTTPException(404, "no such pending order")
+            mine.pop(index)
+            game.save(w)
+            return OrderResult(ok=True, errors=[], pending=mine)
+
+    @app.get("/api/players/{pid}/messages")
+    def messages(pid: int) -> list[dict[str, Any]]:
+        w = game.load()
+        _player(w, pid)
+        out = []
+        for m in w.messages:
+            if pid not in (m["to"], m["from"]):
+                continue
+            out.append(
+                {
+                    **m,
+                    "from_name": w.players[m["from"]].name if m["from"] in w.players else "?",
+                    "to_name": w.players[m["to"]].name if m["to"] in w.players else "?",
+                }
+            )
+        return out[-100:]
+
+    @app.post("/api/players/{pid}/messages")
+    def send(pid: int, body: MessageIn) -> dict[str, Any]:
+        with game.lock:
+            w = game.load()
+            _player(w, pid)
+            if body.to not in w.players:
+                raise HTTPException(404, "no such captain")
+            m = {"tide": w.tide, "from": pid, "to": body.to, "text": body.text[:500]}
+            w.messages.append(m)
+            game.save(w)
+            return m
+
+    @app.get("/api/players/{pid}/ports")
+    def ports(pid: int) -> list[dict[str, Any]]:
+        w = game.load()
+        _player(w, pid)
+        return _ports(w, pid)
+
+    @app.get("/api/captains")
+    def captains() -> list[dict[str, Any]]:
+        """Public information only: names, islands, wars, intel reputation."""
+        from tidewatch.rules.diplomacy import enemies_of, party_name, party_of
+
+        w = game.load()
+        return [
+            {
+                "id": pid,
+                "name": p.name,
+                "npc": p.kind == "npc",
+                "party": party_name(w, party_of(w, pid)),
+                "islands": [i.id for i in w.islands_of(pid)],
+                "protected_until": p.protected_until,
+                "at_war_with": [w.players[e].name for e in enemies_of(w, pid)],
+                "intel_reputation": intel.reputation(w, pid),
+            }
+            for pid, p in sorted(w.players.items())
+            if p.state != "departed"
+        ]
+
+    @app.get("/api/ports/{port}/market")
+    def market(port: int) -> dict[str, Any]:
+        from tidewatch.rules.market import company_prices
+        from tidewatch.rules.movement import is_trading_port
+
+        w, b = game.load(), game.balance
+        isl = w.islands.get(port)
+        if isl is None or not is_trading_port(isl):
+            raise HTTPException(404, "no Exchange there")
+        rows = []
+        for res in b.resources:
+            orders = [o for o in w.market_orders.values() if o.port == port and o.resource == res]
+            bids = sorted((o.price for o in orders if o.side == "buy"), reverse=True)
+            asks = sorted(o.price for o in orders if o.side == "sell")
+            row: dict[str, Any] = {
+                "resource": res,
+                "base": fmt(b.base_value[res]),
+                "best_bid": fmt(bids[0], 2) if bids else None,
+                "best_ask": fmt(asks[0], 2) if asks else None,
+            }
+            if isl.npc_type == "free_port":
+                c_buy, c_sell = company_prices(w, b, port, res)
+                row["company_buys"], row["company_sells"] = fmt(c_buy, 2), fmt(c_sell, 2)
+            last = w.last_price.get(f"{port}:{res}")
+            row["last"] = fmt(last[0], 2) if last else None
+            rows.append(row)
+        return {
+            "port": port,
+            "name": isl.name,
+            "free_port": isl.npc_type == "free_port",
+            "goods": rows,
+        }
+
+    if dev_mode:
+
+        @app.post("/api/dev/advance")
+        def advance() -> dict[str, Any]:
+            with game.lock:
+                w = game.load()
+                store.advance(game.world_dir, w, game.balance)
+                return {"tide": w.tide}
+
+    sd = Path(static_dir) if static_dir else None
+    if sd is not None and (sd / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=sd / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str) -> FileResponse:
+            f = sd / path
+            return FileResponse(f if path and f.is_file() else sd / "index.html")
+
+    return app

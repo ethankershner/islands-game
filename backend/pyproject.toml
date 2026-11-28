@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Tidewatch: a slow, daily-Tide multiplayer island strategy game (backend)"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.165.0",
     "pyyaml>=6.0",
+    "uvicorn>=0.30",
 ]
 
 [project.scripts]
@@ -17,6 +19,7 @@ dev = [
     "ruff>=0.6",
     "pyright>=1.1.380",
     "types-PyYAML>=6.0",
+    "httpx>=0.29.0",
 ]
 
 [build-system]

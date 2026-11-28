@@ -1,0 +1,73 @@
+"""The HTTP API serves only what a player may see (M5; docs/13 13.5)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from tidewatch.balance import load_balance
+from tidewatch.engine import store
+from tidewatch.rules import intel
+from tidewatch.server.app import create_app
+from tidewatch.worldgen import generate_world
+
+
+def _client(tmp_path: Path) -> tuple[TestClient, int, int]:
+    b = load_balance()
+    w = generate_world(5, b, players=2, npcs=6)
+    a, c = sorted(p.id for p in w.players.values() if p.kind != "npc")
+    rep = intel.forge(w, a, {"q": 1, "r": 1, "count": 6})
+    intel.share(w, a, int(rep["id"]), c)
+    store.save_world(tmp_path, w)
+    return TestClient(create_app(tmp_path, dev=True)), a, c
+
+
+def test_world_map_and_view(tmp_path: Path) -> None:
+    cl, a, _ = _client(tmp_path)
+    info = cl.get("/api/world").json()
+    assert {p["id"] for p in info["players"]} >= {a} and info["dev"] is True
+    m = cl.get("/api/map").json()
+    assert m["radius"] > 0 and any(i["free_port"] for i in m["islands"])
+    v = cl.get(f"/api/players/{a}/view").json()
+    assert v["player"]["id"] == a and "sightings" in v and "known_islands" not in v
+    assert all(f["id"] for f in v["fleets"])
+
+
+def test_npcs_are_not_playable(tmp_path: Path) -> None:
+    cl, _, _ = _client(tmp_path)
+    npc = next(c["id"] for c in cl.get("/api/captains").json() if c["npc"])
+    assert cl.get(f"/api/players/{npc}/view").status_code == 404
+
+
+def test_forged_flag_never_leaves_the_server(tmp_path: Path) -> None:
+    cl, _, c = _client(tmp_path)
+    reps = cl.get(f"/api/players/{c}/intel").json()
+    assert len(reps) == 1 and reps[0]["provenance"] == "received"
+    assert "forged" not in reps[0] and "fleet" not in reps[0]
+
+
+def test_orders_preview_submit_cancel_and_advance(tmp_path: Path) -> None:
+    cl, a, _ = _client(tmp_path)
+    v = cl.get(f"/api/players/{a}/view").json()
+    home = v["islands"][0]["id"]
+    bad = cl.post(f"/api/players/{a}/orders/preview", json={"order": {"type": "nope"}}).json()
+    assert not bad["ok"] and bad["errors"]
+    order = {"type": "deposit", "island": home, "amount": 10}
+    ok = cl.post(f"/api/players/{a}/orders", json={"order": order}).json()
+    assert ok["ok"] and len(ok["pending"]) == 1
+    assert len(cl.delete(f"/api/players/{a}/orders/0").json()["pending"]) == 0
+    cl.post(f"/api/players/{a}/orders", json={"order": order})
+    assert cl.post("/api/dev/advance").json()["tide"] == 1
+    d = cl.get(f"/api/players/{a}/dispatch").json()
+    assert d["tide"] == 1 and "Dispatch" in d["text"]
+
+
+def test_messages_and_market(tmp_path: Path) -> None:
+    cl, a, c = _client(tmp_path)
+    cl.post(f"/api/players/{a}/messages", json={"to": c, "text": "ahoy"})
+    got = cl.get(f"/api/players/{c}/messages").json()
+    assert got[-1]["text"] == "ahoy" and got[-1]["from_name"]
+    port = cl.get(f"/api/players/{a}/ports").json()[0]["id"]
+    mk = cl.get(f"/api/ports/{port}/market").json()
+    assert mk["free_port"] and any(g["company_sells"] for g in mk["goods"])
