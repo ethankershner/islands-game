@@ -29,10 +29,10 @@
 |---|----------|---------|-----|
 | F0 | **Critical** | Most home islands were 15–25 hexes from a Free Port: only 4 Free Ports for 51 spawns. This also slowed every NPC trade trip in the simulations. | **Fixed:** at least 1 Free Port per 8 captains, and humans get the spawns closest to a port (3 hexes in all test seeds; open spawns 3–6). |
 | F3 | **Important** | Trade runs on Bank gold, but treasury gold can only reach the Bank through a Counting House. A new player runs out of Bank gold after one purchase. | **Fixed:** deposit/withdraw from any of your islands with a Harbor via a courier (3% fee). A Counting House lowers the fee to 1%, and still unlocks paying for construction from the Bank. |
-| F2 | **Important** | No way to see market prices or order books. | **Fixed:** add a `market` command: Company prices, last trades and open orders at a port. |
-| F1 | **Important** | The Dispatch doesn't show construction spending, so gold changes look wrong. | **Fixed:** add a "construction" line to the gold summary. |
-| F6 | Minor | `view` doesn't mark Free Ports or show distances. | **Fixed:** add a `ports` list (Free Ports and trading ports with distances) to `view`. |
-| F4 | Minor | "(1 Tides)", and a 1-Tide build starting and finishing in one Dispatch. | **Fixed:** say "started and finished …" for single-Tide projects. Fix the plural. |
+| F2 | **Important** | No way to see market prices or order books. | **Fixed:** a new `market` command shows Company prices, last trades and open orders at a port. |
+| F1 | **Important** | The Dispatch doesn't show construction spending, so gold changes look wrong. | **Fixed:** the gold summary now has a "construction" line and a Bank line. |
+| F6 | Minor | `view` doesn't mark Free Ports or show distances. | **Fixed:** `view` now has a `ports` list (Free Ports and trading ports, with distances). |
+| F4 | Minor | "(1 Tides)", and a 1-Tide build starting and finishing in one Dispatch. | **Fixed:** single-Tide projects now say "(finishes this Tide)", and the plural is fixed. |
 
 ## What worked
 
@@ -45,7 +45,7 @@
 
 I fixed all six findings and checked them by playing Tides 6–7 (`orders/tide06.json`):
 - A courier deposit from the Harbor credited 194 of 200, after the 3% fee.
-- The Dispatch now shows `construction -50` and `to Bank 200`.
+- The Tide 7 Dispatch shows `construction -50`. The Bank line (`to Bank …`) was added after Tide 6 was played; it is covered by `backend/tests/test_cli.py`, which checks `to Bank 100`.
 - `tidewatch market 42` shows Company prices, last trades and the order book.
 - `view` lists ports with their distances.
 

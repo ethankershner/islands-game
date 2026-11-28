@@ -214,7 +214,7 @@ def _start_if_possible(
         island.owner,
         RESULTS,
         f"{island.name}: started {describe(p)} "
-        + ("(done next Tide)" if p.remaining == 1 else f"({p.remaining} Tides)"),
+        + ("(finishes this Tide)" if p.remaining == 1 else f"({p.remaining} Tides)"),
         island=island.id,
     )
     return True
