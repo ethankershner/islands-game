@@ -3,7 +3,7 @@
 ## 12.1 UX principles
 
 1. **The Dispatch is the front door.** The first thing a player sees after each Tide is a readable summary of what happened, not the map.
-2. **Show the consequences of orders before the Tide.** Every order screen previews its projected outcome: arrival Tide, cargo value, upkeep impact, estimated battle odds based on known intel.
+2. **Show the consequences of orders before the Tide.** Every order screen previews its projected outcome: arrival Tide, cargo value, upkeep impact, estimated battle odds based on known intel. Previews are computed by the server (see [13](13-technical-design.md) 13.1).
 3. **Mobile-complete.** Every action can be done on a phone. Complex screens such as the treaty editor and route planner may be better on desktop, but they still work on mobile.
 4. **Never hide time.** A Tide countdown is always visible. Every order shows when it resolves.
 5. **Trust signals are visible.** Report provenance, intel reputation, treaty history and Infamy are shown wherever relevant.

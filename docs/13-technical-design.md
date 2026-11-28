@@ -6,7 +6,8 @@ This is a **free, non-commercial hobby project**. The technical design aims for 
 
 ```
   Browser / PWA  ──HTTPS──►  ┌───────────────────────────────┐
-  (React + PixiJS)  ◄─WS──── │  Game Server (one process)    │
+  (TypeScript:      ◄─WS──── │  Game Server (Python, one     │
+   React + PixiJS)           │  process)                     │
                              │   • API (REST + WebSocket)    │
                              │   • Tide scheduler            │
                              │   • Tide Engine (in-process)  │
@@ -30,16 +31,57 @@ This is a **free, non-commercial hobby project**. The technical design aims for 
 - The Tide Engine runs **inside the server process** on a schedule. The API goes read-only while it runs.
 - No Redis, no message queues, no microservices. Add them only if a real need appears.
 
+### Language split: Python backend, TypeScript frontend
+
+**Decision** (see [15](15-open-questions.md)): the **backend is Python** and the **frontend is TypeScript**.
+
+Why Python for the backend:
+- **Simulation and analysis.** Batch NPC-only worlds, parameter sweeps, and charts of playtest runs (pandas or polars, plotting, Jupyter) are central to the local playtest loop ([14](14-scope-roadmap.md) 14.4), and Python is the best ecosystem for that.
+- **Readability** for the project owner.
+- **Speed is enough.** A Tide for 300 captains in plain Python is expected to take seconds to tens of seconds.
+
+**The game rules live in Python only.** There is one `rules` package (costs, formulas, validation), used by:
+- the Tide Engine (resolution),
+- the API (order validation and outcome previews),
+- the NPC AI (so NPCs plan with the same rules),
+- the CLI (the Player Text Interface for agent playtests).
+
+**The browser never re-implements rules.** It is a pure view:
+- **Previews come from the server:** the client sends a draft order to `POST /orders/preview` and shows the projected result (arrival Tide, costs, upkeep impact, battle odds from known intel). In a daily game, the round trip is unnoticeable.
+- **Shared types are generated:** Pydantic models produce the OpenAPI schema, and `openapi-typescript` generates the client's TypeScript types from it. Data shapes are defined once, in Python.
+
 ### Suggested stack
-- **Language:** TypeScript end to end, in a monorepo with a shared **`rules` package**. The game rules (costs, formulas, validation) live in **one place**, and are used by:
-  - the Tide Engine (resolution),
-  - the API (order validation and outcome previews),
-  - the NPC AI (so NPCs plan with the same rules),
-  - the client (instant previews).
-- **Client:** React, PixiJS (hex map), PWA service worker for Web Push notifications.
-- **Server:** Node with a lightweight HTTP framework, plus WebSocket for chat and live notifications.
-- **Database:** **SQLite** at first (a single file, trivial backups, fast enough for this scale). Move to PostgreSQL only if concurrency becomes a problem. Keep a `world_id` column so that test worlds can live alongside the real one.
-- **Hosting:** a single VPS or a small container host. Daily off-site backups of the database and snapshots.
+
+| Piece | Choice |
+|-------|--------|
+| Backend language | Python 3.12 |
+| Packaging and tooling | `uv` (dependencies and environments), `ruff` (lint and format), `pyright` (type checking) |
+| API + WebSocket | FastAPI, with Pydantic v2 models for orders, views and the OpenAPI schema |
+| Database | **SQLite** at first (a single file, trivial backups, fast enough for this scale), via SQLAlchemy 2.0 with Alembic migrations. Move to PostgreSQL only if concurrency becomes a problem. Keep a `world_id` column so that test worlds can live alongside the real one. |
+| Tests | pytest, plus Hypothesis property tests (e.g. "gold is only created or destroyed by known sources", "replaying a Tide gives identical output") |
+| Analysis | polars or pandas, matplotlib, Jupyter notebooks for playtest reports |
+| Frontend | TypeScript, React, PixiJS (hex map), Vite, PWA service worker for Web Push |
+| Client types | Generated from the backend's OpenAPI schema with `openapi-typescript` |
+| Hosting | A single VPS or small container host. Daily off-site backups of the database and snapshots. |
+
+### Repository layout
+
+```
+backend/                 Python (uv workspace)
+  rules/                 game rules, formulas, balance-data loader (pure, no I/O)
+  engine/                Tide Engine: phases 0–14
+  npc/                   NPC Captain AI
+  server/                FastAPI app: API, WebSocket, Tide scheduler
+  cli/                   world runner + Player Text Interface (agent playtests)
+  analysis/              notebooks and report generation
+  tests/
+data/balance/            versioned balance files (YAML)
+frontend/                TypeScript web client
+playtests/               run records (run-NNN/)
+docs/                    this GDD
+```
+
+The `rules` package has **no I/O and no database access**: it takes state in and returns results. This keeps it fast to test, and the same functions serve the engine, previews and NPC planning.
 
 ## 13.2 Core data model (sketch)
 
@@ -99,6 +141,11 @@ Message(id, from_player_id, to_type, to_id, body, template_id?, sent_at)
 - **RNG:** use a counter-based PRNG (e.g. SplitMix64 seeded from `hash(world_seed, tide_number, phase, entity_id, purpose)`). Every random draw is reproducible regardless of processing order. NPC decisions use the same RNG.
 - **Ordering:** iterate entities in sorted ID order. Use fixed-point integers (e.g. ×1000) for game quantities to avoid floating-point drift.
 - **Replay:** given snapshot(T) + orders(T) → snapshot(T+1) must be identical. This makes possible: bug investigation, rollback after a bug or exploit, simulation testing, and "what-if" tooling.
+- **Python-specific rules:**
+  - **Never iterate over a `set`, or a `dict` built from one, without sorting first.** Python randomizes string hashing per process (`PYTHONHASHSEED`), so set order can differ between runs.
+  - **Don't use the `random` module for game logic.** Use the project's own keyed PRNG, so that results don't depend on the order of calls or the Python version.
+  - **No floats in game state.** Use `int` fixed-point everywhere. Convert to decimals only for display.
+  - A CI test runs the same Tide twice in separate processes (with different hash seeds) and checks that the snapshots are byte-identical.
 
 ### Process
 1. **NPC planning (before lock):** shortly before Tide time, the NPC AI runs for every NPC Captain and submits its orders through the normal order API (see [10](10-npcs-and-threats.md) 10.0).
@@ -109,7 +156,9 @@ Message(id, from_player_id, to_type, to_id, body, template_id?, sent_at)
 6. Save the snapshot file. Generate the Dispatch and notifications.
 7. Set the world back to `OPEN`.
 
-**Performance target:** under **2 minutes** for 300 captains (human + NPC), about 3,000 ships and 800 islands, on a small VPS. Detection is the hot loop, so use a spatial hash grid by hex bucket.
+**Performance target:** under **2 minutes** for 300 captains (human + NPC), about 3,000 ships and 800 islands, on a small VPS. Detection is the hot loop, so use a spatial hash grid by hex bucket. If it ever gets slow, move just that loop to NumPy.
+
+**Simulation speed matters more than production speed.** The playtest loop runs hundreds of Tides per experiment, so profile the engine in simulation mode early.
 
 **If it ever grows large:** the phases that are local (movement, detection, combat, production) can later be split up by map region and run in parallel. Don't build this until it's needed.
 
@@ -118,7 +167,7 @@ If the Tide fails, roll back to snapshot(T), log the error, notify the admin, an
 
 ## 13.4 Order validation
 
-- The API validates every order **at submission time** (ownership, resources available *now*, legal targets) and returns projected outcomes.
+- The API validates every order **at submission time** (ownership, resources available *now*, legal targets) and returns projected outcomes. The same preview is available before submission through `POST /orders/preview`.
 - The Tide Engine **re-validates at resolution**, because conditions may have changed. An invalid order fails gracefully with a reason in the Dispatch.
 - Order conflicts, such as two orders spending the same goods, resolve in **submission order** per player.
 - **NPC orders go through exactly the same validation.**
@@ -146,6 +195,7 @@ If the Tide fails, roll back to snapshot(T), log the error, notify the admin, an
   - **Snapshots and branching:** save a world at any Tide and **fork** it, so the same situation can be replayed with different settings (A/B tests).
   - **Run records:** each run is saved as `playtests/run-NNN/` with its seed, config version, each agent's journal, metrics, and the final report.
 - **Balance data:** all balance tables in this GDD live in versioned data files (JSON/YAML) loaded by the engine, so they can be tuned without code changes. Every change gets an entry in a **balance changelog** that says which playtest run motivated it.
+- **Analysis package:** notebooks and scripts that read run records and simulation output and produce the charts and tables in Playtest Reports, such as gold supply, food balance and prices over time, and per-persona timelines.
 - **Lightweight analytics:** see [14](14-scope-roadmap.md).
 
 ## 13.8 Security and privacy

@@ -15,6 +15,7 @@ These are decisions this draft **made on your behalf** to fill gaps in the conce
 | D7 | **NPC intelligence** | **Rules only:** deterministic utility AI with canned message templates. No LLM. | Rejected: LLM voice, LLM decision-making | [10](10-npcs-and-threats.md) 10.0 |
 | D8 | **Elimination** | **Players can be eliminated** (they lose their last island, Home Island included) and can then **respawn**. They keep Bank gold, surviving ships, faction and history. Respawn is 10+ hexes from whoever eliminated them, with a 7-Tide Harbor Charter. There are anti-farming limits. | Was A6 (unconquerable Home Island) | [11](11-players-onboarding-endgame.md) 11.4a, [07](07-combat-raids-colonization.md) |
 | D9 | **Local agent playtesting** | Before any human playtest, run local games where **Claude agents play as human captains** (with personas, using only what a human would see), keep journals, and feed a report → adjust → re-run loop. It starts at M2 and is the gate before the friends playtest. | — | [14](14-scope-roadmap.md) 14.4, [13](13-technical-design.md) 13.7 |
+| D10 | **Tech stack** | **Python backend** (FastAPI, SQLite/SQLAlchemy, uv), **TypeScript frontend** (React, PixiJS). Game rules exist **only in Python**. The client gets order previews from the server and uses types generated from the OpenAPI schema. | Rejected: TypeScript end to end (shared rules in the browser). Python chosen for simulation and analysis tooling. | [13](13-technical-design.md) 13.1 |
 
 ## A. Decisions taken in this draft (confirm or change)
 
