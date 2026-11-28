@@ -56,3 +56,11 @@ In 300-Tide runs, seed 42 reached 26 wars, 21 raids (12 succeeded) and 9 battles
 **Known:**
 - NPC conquest doesn't happen yet.
 - Gold still accumulates, because warships are a small sink so far.
+
+## 2026-11-28: Playtest run-002 (Warmonger) fixes
+
+No balance numbers changed. The rules fixes were contact intent and parley (W4), only relief troops contesting occupations (W9), per-unit-value loot (W5), and NPC Barracks room (W3).
+
+Sims rerun on seeds 42, 7 and 1234: starvation 0, 0–8 wars, 0–6 raids, 0 sea battles. Battles fell because evasive merchants no longer get pulled into contacts.
+
+**Open balance question:** conquering an unprepared NPC is cheap. One Sloop and about 25 marines took one in 31 Tides. Militia strength (20% of pop at 0.5) may be too low. Revisit after more runs.

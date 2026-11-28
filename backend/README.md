@@ -35,6 +35,8 @@ uv run tidewatch --world ../worlds/test orders 91 my_orders.json --dry-run
 - NPC Captains always plan their own orders before each Tide. `--bots` also lets the
   scripted test players submit orders.
 - `view` prints what a player can see, as JSON. Add `--all-islands` for the island list.
+- `captains --player ID` lists every captain's public info, nearest first: islands, wars and protection.
+- `market PORT` shows prices, the Mainland Company's rates and the order book at a port.
 - `orders` takes a JSON file with one order or a list of orders. See
   `src/tidewatch/rules/orders.py` for every order type (build, move, load, Exchange orders,
   Bank, freight...).

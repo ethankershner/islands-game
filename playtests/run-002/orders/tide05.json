@@ -1,0 +1,2 @@
+[ {"type": "train", "island": 22, "unit": "marine", "count": 10},
+  {"type": "declare_war", "target": 391} ]

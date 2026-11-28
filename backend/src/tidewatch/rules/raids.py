@@ -224,10 +224,11 @@ def resolve_raid(
     warehouse_cap = cap - balance.hall_storage
     protected = mul(ratio(warehouse_cap, cap) if cap else 0, fp(rc["warehouse_protection"]))
     room = cargo_capacity(fleet, balance) - fleet.cargo_used()
-    # Take the most valuable stocks first (quantity x base value).
+    hold_full = room <= 0
+    # Fill the hold with the most valuable goods per unit first (playtest run-002 W5).
     for r_name, have in sorted(
         island.storage.items(),
-        key=lambda kv: (-kv[1] * balance.base_value.get(kv[0], 0), kv[0]),
+        key=lambda kv: (-balance.base_value.get(kv[0], 0), kv[0]),
     ):
         if have <= 0 or room <= 0:
             continue
@@ -257,7 +258,9 @@ def resolve_raid(
     island.flags["ravaged_until"] = tide + int(rc["ravaged_tides"])
     island.flags["stripped_until"] = tide + int(rc["stripped_tides"])
     island.flags["last_raided_tide"] = tide
-    loot_txt = ", ".join(f"{v / Q:.0f} {k}" for k, v in sorted(res.loot.items())) or "no goods"
+    loot_txt = ", ".join(f"{v / Q:.0f} {k}" for k, v in sorted(res.loot.items())) or (
+        "no goods (the hold was already full)" if hold_full else "no goods"
+    )
     hits = f" Buildings hit: {', '.join(res.buildings_hit)}." if res.buildings_hit else ""
     log.add(
         fleet.owner,

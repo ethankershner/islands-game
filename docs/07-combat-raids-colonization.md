@@ -12,6 +12,8 @@ A **contact** (see [06](06-ships-and-fleets.md)) becomes a battle if:
 1. at least one side's stance or mission would engage, **and**
 2. the engaging side has **detected** the other (any fidelity), **or** they are in the same hex at the end of movement. Two fleets in the same hex always find each other.
 
+Fleets that both want to avoid a fight simply pass each other: there is no contact, and neither stops. After an escape or a surrender, the same pair of fleets ignore each other for one Tide, so they can part ways. *(Playtest run-002 W4: otherwise they froze each other in place every Tide.)*
+
 The non-engaging side can attempt to **evade before battle**:
 
 ```
@@ -129,7 +131,8 @@ Occupying a player's **last** island **eliminates** them. They can then respawn 
 **Process:**
 - The attacker issues **Occupy** with ≥ 10 marines landed. The marines become an **occupying garrison**.
 - **Occupation progress:** 3 consecutive Tides of control. Each Tide, the occupier must keep the garrison alive and keep a fleet within 2 hexes, **or** progress resets.
-- The defender (or their allies) can **relieve** the island by landing troops (resolved as a land battle) or by defeating the occupying fleet.
+- The defender (or their allies) can **relieve** the island by landing troops (resolved as a land battle) or by defeating the occupying fleet. Only soldiers and marines fight the garrison; the cowed militia does not. A failed relief costs the relievers casualties.
+- Raiders fill their holds with the most valuable goods per unit first.
 - **On completion:** ownership transfers. The pop stays, with **Unrest** for 10 Tides (−30% production). Buildings remain. The island counts toward the new owner's Governance capacity.
 
 ## 7.8 Blockades

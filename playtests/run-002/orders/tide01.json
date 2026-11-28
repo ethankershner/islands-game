@@ -1,0 +1,6 @@
+[
+ {"type": "build", "island": 22, "building": "barracks"},
+ {"type": "build", "island": 22, "building": "sawmill"},
+ {"type": "post_order", "port": 110, "side": "buy", "resource": "arms", "qty": 15, "price": 30},
+ {"type": "move", "fleet": 130, "to": [{"island": 110}]}
+]

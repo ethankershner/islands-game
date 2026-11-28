@@ -26,6 +26,21 @@ if TYPE_CHECKING:
     from tidewatch.npc.planner import Npc
 
 WARLIKE = ("warlord", "corsair")
+# What an NPC gives up first to fit a Barracks in wartime.
+SACRIFICE_ORDER = (
+    "market",
+    "weavery",
+    "warehouse",
+    "smelter",
+    "resin_tapper",
+    "hemp_field",
+    "sawmill",
+    "mine",
+    "quarry",
+    "lumber_camp",
+    "spice_grove",
+    "watchtower",
+)
 MIN_WARSHIP_GUNS = 4
 
 
@@ -150,7 +165,21 @@ def plan_military(n: Npc) -> None:
         ):
             n.submit({"type": "offer_peace", "target": e}, "seek peace")
 
-    # Defence.
+    # Defence. A full island makes room for a Barracks (playtest run-002 W3).
+    if enemies and _count(home, "barracks") == 0 and not home.build_queue:
+        from tidewatch.rules.buildings import slots_total, slots_used
+
+        if slots_used(home) >= slots_total(home, b):
+            for btype in SACRIFICE_ORDER:
+                victim = next(
+                    (x for _, x in sorted(home.buildings.items()) if x.type == btype), None
+                )
+                if victim is not None:
+                    n.submit(
+                        {"type": "demolish", "island": home.id, "building_id": victim.id},
+                        f"demolish the {btype} to make room for a Barracks",
+                    )
+                    break
     if enemies:
         target = min(home.pop // 4, 10 + 10 * len(enemies))
         _train(n, "soldier", target - home.soldiers - _training(home, "soldier"))

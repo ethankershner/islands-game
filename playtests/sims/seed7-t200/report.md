@@ -3,7 +3,7 @@
 - Captains: 40 NPC Captains ({'builder': 12, 'corsair': 4, 'trader': 15, 'warlord': 9}), 0 scripted bots
 - World: 120 islands, 7 Free Ports
 - Balance version: `5aac48d3b26f`
-- Run time: 3.0s (15 ms per Tide)
+- Run time: 4.4s (22 ms per Tide)
 
 ## Over time
 
@@ -15,20 +15,20 @@
 | 50 | 3131 | 60.8 | 328 | 0 | 65549 | 9 | 0 | 40 | 0 | 0 |
 | 100 | 3664 | 60.8 | 367 | 21 | 108193 | 32 | 0 | 44 | 0 | 0 |
 | 150 | 4152 | 60.8 | 384 | 26 | 152348 | 50 | 0 | 56 | 0 | 0 |
-| 200 | 4550 | 60.8 | 399 | 31 | 207136 | 66 | 0 | 63 | 0 | 0 |
+| 200 | 4570 | 60.8 | 399 | 31 | 202842 | 66 | 0 | 63 | 0 | 0 |
 
 ## Gold flows (whole run)
 
-- Commerce income: 459930
-- Upkeep paid: 122554 (unpaid: 0)
-- Mainland Company paid players: 169780
-- Players paid the Company: 268267
-- Exchange fees: 5474
-- Gold in the world: 36704 at Tide 1 -> 207136 at Tide 200
+- Commerce income: 459255
+- Upkeep paid: 122688 (unpaid: 0)
+- Mainland Company paid players: 170212
+- Players paid the Company: 272180
+- Exchange fees: 5489
+- Gold in the world: 36704 at Tide 1 -> 202842 at Tide 200
 
 ## Trade
 
-- Exchange fills: 1451 with the Company, 80 between captains (5% player-to-player)
+- Exchange fills: 1460 with the Company, 80 between captains (5% player-to-player)
 - Freight: 66 delivered, 0 late, 18 expired
 - Last traded prices (min-max across ports, vs base value):
   - food: 1.20-1.20 (base 2)
@@ -38,7 +38,7 @@
   - fiber: 2.40-2.40 (base 4)
   - resin: 7.50-7.50 (base 5)
   - spice: 18.00-18.00 (base 20)
-  - planks: 4.56-12.00 (base 8)
+  - planks: 4.80-12.00 (base 8)
   - canvas: 6.00-15.00 (base 10)
   - iron: 9.00-22.50 (base 15)
   - tools: 44.10-45.00 (base 30)
@@ -56,10 +56,10 @@
 
 ## NPC Captains at the end
 
-- Home pop (min / median / max): 66 / 119 / 173
-- Wealth in gold (min / median / max): 917 / 4984 / 9845
+- Home pop (min / median / max): 66 / 119 / 192
+- Wealth in gold (min / median / max): 916 / 4922 / 9167
 - Hall levels: {1: 9, 2: 18, 3: 13}
-- Buildings: {'farm': 92, 'housing': 72, 'fishery': 40, 'harbor': 40, 'counting_house': 27, 'quarry': 22, 'lumber_camp': 21, 'barracks': 14, 'shipyard': 13, 'hemp_field': 10, 'sawmill': 9, 'mine': 9, 'smelter': 8, 'weavery': 6, 'market': 6, 'warehouse': 4, 'spice_grove': 3, 'resin_tapper': 3}
+- Buildings: {'farm': 93, 'housing': 72, 'fishery': 40, 'harbor': 40, 'counting_house': 27, 'quarry': 22, 'lumber_camp': 21, 'barracks': 14, 'shipyard': 13, 'hemp_field': 10, 'sawmill': 9, 'mine': 9, 'smelter': 8, 'weavery': 6, 'market': 5, 'warehouse': 4, 'spice_grove': 3, 'resin_tapper': 3}
 - Tides with any starving island: 0
 - NPCs with no plan last Tide: 2
 

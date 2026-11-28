@@ -173,6 +173,7 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
             "hex": [i.q, i.r],
             "size": i.size,
             "owner": i.owner,
+            "owner_name": world.players[i.owner].name if i.owner in world.players else None,
             "free_port": i.npc_type == "free_port",
             "deposits": sorted(i.deposits),
         }
@@ -217,6 +218,35 @@ def _ports(world: World, pid: int) -> list[dict[str, Any]]:
         )
     out.sort(key=lambda p: (p["distance"] if p["distance"] is not None else 0, p["id"]))
     return out
+
+
+def cmd_captains(args: argparse.Namespace) -> int:
+    """Public information about every captain: who they are, what they own, their wars."""
+    from tidewatch.rules.diplomacy import enemies_of
+
+    world, _ = _load(args)
+    me = world.players.get(args.player) if args.player is not None else None
+    home = world.islands.get(me.home_island) if me and me.home_island else None
+    rows = []
+    for pid, p in sorted(world.players.items()):
+        if p.state == "departed" and not args.all:
+            continue
+        isls = world.islands_of(pid)
+        near = min((distance(home.hex, i.hex) for i in isls), default=None) if home else None
+        rows.append((near if near is not None else 999, pid, p, isls))
+    rows.sort(key=lambda r: (r[0], r[1]))
+    print(f"{'id':>4} {'captain':<16} {'kind':<5} {'dist':>4} {'protected':>9}  islands / wars")
+    for near, pid, p, isls in rows:
+        kind = "NPC" if p.kind == "npc" else "human"
+        prot = f"T{p.protected_until}" if p.protected_until > world.tide else "-"
+        wars = [world.players[e].name for e in enemies_of(world, pid)]
+        names = ", ".join(i.name for i in isls) or f"({p.state})"
+        dist = "" if near == 999 else str(near)
+        line = f"{pid:>4} {p.name:<16} {kind:<5} {dist:>4} {prot:>9}  {names}"
+        if wars:
+            line += f"  | at war with: {', '.join(wars)}"
+        print(line)
+    return 0
 
 
 def cmd_market(args: argparse.Namespace) -> int:
@@ -369,6 +399,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file")
     p.add_argument("--dry-run", action="store_true", help="validate only")
     p.set_defaults(func=cmd_orders)
+
+    p = add("captains", "list captains (public info), nearest first if --player is given")
+    p.add_argument("--player", type=int, default=None)
+    p.add_argument("--all", action="store_true", help="include captains who left the world")
+    p.set_defaults(func=cmd_captains)
 
     p = add("market", "show prices and the order book at a port")
     p.add_argument("port", type=int)

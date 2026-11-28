@@ -1,0 +1,2 @@
+[ {"type": "unload", "fleet": 128, "goods": {"stone": 20}},
+  {"type": "embark", "fleet": 128, "count": 4} ]

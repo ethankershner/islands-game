@@ -439,6 +439,8 @@ class World:
     battles: dict[int, dict[str, Any]] = field(default_factory=dict)  # ongoing battles
     occupations: dict[int, dict[str, int]] = field(default_factory=dict)  # island -> state
     chronicle: list[dict[str, Any]] = field(default_factory=list)
+    # Pairs of fleets that met without a battle (escape/surrender): "lo:hi" fleet ids -> Tide.
+    parleys: dict[str, int] = field(default_factory=dict)
     _island_by_hex: dict[Hex, int] | None = field(default=None, repr=False, compare=False)
 
     def new_id(self) -> int:
@@ -501,6 +503,7 @@ class World:
             "battles": {str(k): v for k, v in sorted(self.battles.items())},
             "occupations": {str(k): v for k, v in sorted(self.occupations.items())},
             "chronicle": list(self.chronicle),
+            "parleys": dict(sorted(self.parleys.items())),
         }
 
     @classmethod
@@ -547,6 +550,7 @@ class World:
             int(k): {str(a): int(b) for a, b in v.items()} for k, v in d["occupations"].items()
         }
         w.chronicle = list(d["chronicle"])
+        w.parleys = {str(k): int(v) for k, v in d.get("parleys", {}).items()}
         return w
 
     def to_json(self) -> str:

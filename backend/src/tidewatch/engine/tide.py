@@ -23,7 +23,7 @@ from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_
 from tidewatch.rules.economy import IslandLedger, run_economy
 from tidewatch.rules.events import CRITICAL, ECONOMY, ORDERS, RESULTS, EventLog
 from tidewatch.rules.governance import extra_islands
-from tidewatch.rules.movement import move_all, plan_route
+from tidewatch.rules.movement import move_all, parley_key, plan_route
 from tidewatch.rules.population import PopResult, feed_crews, update_population
 from tidewatch.rules.production import ProductionResult, run_production
 
@@ -211,7 +211,10 @@ def phase_movement(ctx: TideContext) -> None:
             continue
         _apply_fleet_order(ctx, pid, order)
     _steer_missions(ctx)
-    results, ctx.contacts = move_all(w, b, _hostile_fn(w))
+    w.parleys = {k: t for k, t in w.parleys.items() if ctx.tide - t <= 1}
+    results, ctx.contacts = move_all(
+        w, b, _hostile_fn(w), lambda x, y: combat.wants_to_fight(x, y, b), ctx.tide
+    )
     for fid, res in sorted(results.items()):
         fleet = w.fleets[fid]
         if res.arrived_island is not None:
@@ -306,6 +309,12 @@ def phase_sea_combat(ctx: TideContext) -> None:
                     me, RESULTS, f"Passed {names[them]}'s ships at {list(c.hex)} without a fight"
                 )
             continue
+
+        def parley(fa: list[Fleet] = fa, fb: list[Fleet] = fb) -> None:
+            for x in fa:
+                for y in fb:
+                    w.parleys[parley_key(x.id, y.id)] = ctx.tide
+
         if wa != wb:
             evader, pursuer = (fb, fa) if wa else (fa, fb)
             e_pid, p_pid = evader[0].owner, pursuer[0].owner
@@ -316,13 +325,18 @@ def phase_sea_combat(ctx: TideContext) -> None:
                 )
                 if taken == 0:
                     ctx.log.add(
-                        p_pid, RESULTS, f"{names[e_pid]} surrendered, but had nothing to take"
+                        p_pid,
+                        RESULTS,
+                        f"{names[e_pid]}'s {', '.join(f.name for f in evader)} struck its colours "
+                        f"at {list(c.hex)}, but carried nothing worth taking",
                     )
+                parley()
                 continue
             rng = Rng(w.seed, ctx.tide, "evade", c.hex[0], c.hex[1], c.a, c.b)
             if rng.chance(combat.evade_chance(evader, pursuer, b)):
                 ctx.log.add(e_pid, RESULTS, f"Evaded {names[p_pid]}'s ships at {list(c.hex)}")
                 ctx.log.add(p_pid, RESULTS, f"{names[e_pid]}'s ships escaped at {list(c.hex)}")
+                parley()
                 continue
         battle = combat.start_battle(w, c.a, c.b, c.hex, fa, fb, ctx.tide)
         outcomes.append(

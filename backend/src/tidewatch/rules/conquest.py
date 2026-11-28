@@ -124,13 +124,28 @@ def process_occupations(world: World, balance: Balance, tide: int, log: EventLog
         if owner is None or not at_war(world, occupier, owner):
             del world.occupations[iid]
             continue
-        # The garrison must survive the island's defenders (militia, soldiers, marines).
-        rng = Rng(world.seed, tide, "garrison", iid)
-        defence = defence_strength(isl, balance)
-        if defence > 0:
-            won, lost, _ = _landing(world, balance, int(occ["garrison"]), isl, rng)
-            occ["garrison"] = max(0, int(occ["garrison"]) - lost)
-            if not won:
+        # Relief: soldiers trained or marines landed on the island fight the garrison
+        # (docs/07 7.7). The cowed militia does not.
+        if isl.soldiers + isl.marines > 0:
+            rng = Rng(world.seed, tide, "garrison", iid)
+            c = balance.combat["island"]
+            relief = mul(
+                isl.soldiers * fp(c["soldier_strength"]) + isl.marines * fp(c["marine_strength"]),
+                Q + balance.terrain_defense.get(isl.terrain, 0),
+            )
+            garrison = int(occ["garrison"])
+            attack = garrison * fp(c["marine_strength"])
+            a2, d2 = (attack // Q) ** 2, (relief // Q) ** 2
+            garrison_holds = rng.chance(ratio(a2, a2 + d2) if a2 + d2 else Q)
+            total = attack + relief
+            g_lost = scale_int(garrison, mul(ratio(relief, total), rng.fp_between(fp(0.6), Q)))
+            r_frac = mul(ratio(attack, total), rng.fp_between(fp(0.6), Q))
+            if garrison_holds:
+                isl.soldiers, isl.marines = 0, 0
+                occ["garrison"] = max(1, garrison - g_lost)
+            else:
+                isl.soldiers -= scale_int(isl.soldiers, r_frac)
+                isl.marines -= scale_int(isl.marines, r_frac)
                 occ["garrison"] = 0
         near = any(
             f.owner == occupier and distance(f.hex, isl.hex) <= int(oc["fleet_within"])
@@ -180,7 +195,13 @@ def transfer_island(
         for f in world.fleets.values():
             if f.docked_island == isl.id and f.owner == old:
                 f.docked_island = None
-    log.add(new_owner, CRITICAL, f"{isl.name} is now YOURS (taken from {old_name})")
+    unrest = int(balance.combat["occupation"]["unrest_tides"])
+    log.add(
+        new_owner,
+        CRITICAL,
+        f"{isl.name} is now YOURS (taken from {old_name}). Expect "
+        f"{unrest} Tides of unrest (-30% production).",
+    )
     log.add(old, CRITICAL, f"{isl.name} has fallen to {new_name}")
     chronicle(
         world,
@@ -353,6 +374,14 @@ def check_eliminations(world: World, balance: Balance, tide: int, log: EventLog)
         out.append(pid)
         taker_name = world.players[taker].name if taker in world.players else "the sea"
         if player.kind == "npc":
+            from tidewatch.rules.diplomacy import enemies_of
+
+            for enemy in enemies_of(world, pid):
+                log.add(
+                    enemy,
+                    CRITICAL,
+                    f"{player.name} has been driven from the sea; your war with them is over",
+                )
             player.state = "departed"
             for fid in [f.id for f in world.fleets_of(pid)]:
                 del world.fleets[fid]

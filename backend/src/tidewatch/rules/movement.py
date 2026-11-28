@@ -143,15 +143,37 @@ def _advance(world: World, fleet: Fleet, st: _MoveState, k: int, n: int) -> None
             return
 
 
+def parley_key(a: int, b: int) -> str:
+    lo, hi = (a, b) if a < b else (b, a)
+    return f"{lo}:{hi}"
+
+
 def move_all(
-    world: World, balance: Balance, hostile: Callable[[int, int], bool]
+    world: World,
+    balance: Balance,
+    hostile: Callable[[int, int], bool],
+    engage: Callable[[list[Fleet], list[Fleet]], bool] | None = None,
+    tide: int = 0,
 ) -> tuple[dict[int, MoveResult], list[Contact]]:
     """Move every fleet in interleaved sub-steps and find contacts between hostile fleets.
 
     A contact happens when hostile fleets share a hex after a sub-step (docked fleets that
-    didn't move are in harbour and don't count), or swap hexes during one. Fleets in a
-    contact stop moving for the rest of the Tide.
+    didn't move are in harbour and don't count), or swap hexes during one, **and** at least
+    one side wants to fight (``engage``). Fleets in a contact stop moving for the rest of
+    the Tide. Fleets that met last Tide without a battle (one escaped or surrendered)
+    ignore each other for a Tide so they can part ways (playtest run-002 W4).
     """
+
+    def recently_parleyed(xs: list[Fleet], ys: list[Fleet]) -> bool:
+        return all(
+            tide - world.parleys.get(parley_key(x.id, y.id), -99) <= 1 for x in xs for y in ys
+        )
+
+    def is_contact(xs: list[Fleet], ys: list[Fleet]) -> bool:
+        if not xs or not ys or recently_parleyed(xs, ys):
+            return False
+        return engage is None or engage(xs, ys) or engage(ys, xs)
+
     n = balance.substeps
     states: dict[int, _MoveState] = {}
     for fid, f in sorted(world.fleets.items()):
@@ -185,6 +207,10 @@ def move_all(
                     new = [f for f in involved if (f.id, b if f.owner == a else a) not in met]
                     if not new:
                         continue
+                    if not is_contact(
+                        [f for f in involved if f.owner == a], [f for f in involved if f.owner == b]
+                    ):
+                        continue
                     contacts.append(Contact(h, a, b))
                     for f in involved:
                         met.add((f.id, b if f.owner == a else a))
@@ -198,7 +224,7 @@ def move_all(
                 if A.owner == B.owner or not hostile(A.owner, B.owner):
                     continue
                 if prev[fa] == B.hex and prev[fb] == A.hex and A.hex != B.hex:
-                    if (fa, B.owner) in met:
+                    if (fa, B.owner) in met or not is_contact([A], [B]):
                         continue
                     B.q, B.r = A.hex
                     contacts.append(Contact(A.hex, A.owner, B.owner))

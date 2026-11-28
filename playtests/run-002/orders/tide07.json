@@ -1,0 +1,3 @@
+[ {"type": "embark", "fleet": 128, "count": 10},
+  {"type": "fleet_options", "fleet": 128, "stance": "aggressive"},
+  {"type": "fleet_options", "fleet": 130, "stance": "evasive", "surrender_cargo": true} ]
