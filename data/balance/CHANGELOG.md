@@ -35,3 +35,24 @@ Every change to the balance files gets an entry naming the run that motivated it
 - Freight delivered rose to 102–132 (was 84–114).
 - Gold growth fell to 4.5–5.4x.
 - The player-to-player share dropped to 3–6%, because more Free Ports spread out the traffic.
+
+## 2026-11-28: M3 (combat)
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| New file `combat.yaml` | — | every combat, raid, occupation, blockade, colonization and protection number from docs/07 and docs/11 | M3 |
+| Arms `base_value` (`resources.yaml`) | 30 | 20 | M3 sims: NPC marines cost 45 gold each from the Company, so raids were tiny. Recipe cost is ~19. |
+| NPC `archetype_weights` (`npc.yaml`) | trader 4, builder 6 | trader 3, builder 4, warlord 2, corsair 1 | M3 |
+| Crew food order (code) | hold first | home island first | M3 test: colonists' Founding Kit was eaten en route |
+
+**Result** (seeds 42, 7 and 1234, 40 NPCs, 200 Tides):
+- **Wars:** 0–8 declared; most ended in peace.
+- **Fighting:** 0–6 raids and 0–2 sea battles. No islands taken.
+- **Economy:** starvation 0, and freight delivered 59–93. That's lower than M2 because there are fewer Traders.
+- **Gold:** still grows about 5.5–6x.
+
+In 300-Tide runs, seed 42 reached 26 wars, 21 raids (12 succeeded) and 9 battles.
+
+**Known:**
+- NPC conquest doesn't happen yet.
+- Gold still accumulates, because warships are a small sink so far.

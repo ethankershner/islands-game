@@ -52,7 +52,7 @@ Spice ────────────────────────�
 ## 4.2 Population
 
 - **Unit:** 1 pop = 1 household (in flavour, about 20 people).
-- **Food:** each pop eats **0.5 Food per Tide**. Ship crews eat 0.5 Food per crew member per Tide, taken from their home port or from cargo.
+- **Food:** each pop eats **0.5 Food per Tide**. Ship crews eat 0.5 Food per crew member per Tide, taken from their home island first, then from the ship's hold.
 - **Housing cap:** Governor's Hall base housing (by island size) plus Housing buildings.
 - **Growth per Tide:**
 

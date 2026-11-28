@@ -1,0 +1,324 @@
+"""NPC Captain military planning (M3): defence, war, peace, raids and plunder.
+
+All NPCs defend themselves when at war (soldiers, a Fort, merchants that surrender
+their cargo rather than die) and look for peace after a while. Warlords build warships,
+declare war on weaker neighbours, raid them and occupy what they can. Corsairs hunt the
+shipping of a rich trader near the Free Ports. Ambition is scaled by Vigor, so as humans
+arrive NPCs stop starting wars (docs/10 10.0).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from tidewatch.fixed import Q, fp, mul, ratio
+from tidewatch.hexgrid import distance
+from tidewatch.model import Fleet, Island
+from tidewatch.rng import Rng
+from tidewatch.rules.buildings import can_pay, has_building, shipyard_level
+from tidewatch.rules.combat import fleet_power
+from tidewatch.rules.conquest import occupation_threshold
+from tidewatch.rules.diplomacy import enemies_of, is_protected, war_key
+from tidewatch.rules.movement import is_open_sea
+from tidewatch.rules.raids import defence_strength, marine_capacity
+
+if TYPE_CHECKING:
+    from tidewatch.npc.planner import Npc
+
+WARLIKE = ("warlord", "corsair")
+MIN_WARSHIP_GUNS = 4
+
+
+def _count(island: Island, btype: str) -> int:
+    built = sum(1 for b in island.buildings.values() if b.type == btype)
+    queued = sum(1 for p in island.build_queue if p.kind == "build" and p.target == btype)
+    return built + queued
+
+
+def warships(n: Npc) -> list[Fleet]:
+    """Fleets built for war: not merchants, colonists or the starting scout sloop."""
+    out = []
+    for f in n.world.fleets_of(n.pid):
+        classes = {s.cls for s in f.ships.values()}
+        if classes & {"merchantman", "settlers_barque"}:
+            continue
+        if classes == {"sloop"} and len(f.ships) == 1 and f.name.startswith("Sloop of "):
+            continue
+        if any(n.balance.ships[s.cls].guns >= MIN_WARSHIP_GUNS for s in f.ships.values()):
+            out.append(f)
+    return out
+
+
+def war_power(n: Npc) -> int:
+    return sum(fleet_power(f, n.balance) for f in warships(n))
+
+
+def player_power(n: Npc, pid: int) -> int:
+    fleets = [f for f in n.world.fleets_of(pid) if f.ships]
+    home_id = n.world.players[pid].home_island
+    home = n.world.islands.get(home_id) if home_id else None
+    defence = defence_strength(home, n.balance) if home and home.owner == pid else 0
+    return sum(fleet_power(f, n.balance) for f in fleets) + defence
+
+
+def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
+    """Military buildings, scored alongside the economic ones."""
+    from tidewatch.rules.buildings import level_cost, slots_total, slots_used
+
+    b, home = n.balance, n.home
+    out: list[tuple[int, dict[str, Any], dict[str, int], str]] = []
+    at_war = bool(enemies_of(n.world, n.pid))
+    warlike = n.archetype in WARLIKE and n.vigor >= fp(0.3)
+    free = slots_total(home, b) - slots_used(home)
+
+    def add(btype: str, score: int, why: str) -> None:
+        if free > 0:
+            cost = level_cost(b.buildings[btype], 1, b)
+            out.append((score, {"type": "build", "island": home.id, "building": btype}, cost, why))
+
+    if _count(home, "barracks") == 0 and (at_war or warlike):
+        add("barracks", 85 if at_war else 58, "train soldiers and marines")
+    if _count(home, "shipyard") == 0 and warlike:
+        add("shipyard", 62, "build warships")
+    if at_war and _count(home, "fort") == 0:
+        add("fort", 66, "coastal guns against raiders")
+    if warlike and home.hall_level >= 2:
+        for _, bld in sorted(home.buildings.items()):
+            if bld.type == "shipyard" and bld.level < 2:
+                cost = level_cost(b.buildings["shipyard"], 2, b)
+                out.append(
+                    (
+                        56,
+                        {"type": "upgrade", "island": home.id, "building_id": bld.id},
+                        cost,
+                        "a bigger shipyard for brigantines and frigates",
+                    )
+                )
+    return out
+
+
+def _want(n: Npc, cost: dict[str, int]) -> None:
+    wants = n.memory.setdefault("wants", {})
+    for res, need in cost.items():
+        if res == "gold":
+            continue
+        short = need - n.home.storage.get(res, 0)
+        if short > 0:
+            wants[res] = max(wants.get(res, 0), short)
+
+
+def _train(n: Npc, unit: str, count: int) -> None:
+    if count <= 0 or not has_building(n.home, "barracks"):
+        return
+    arms = n.home.storage.get("arms", 0) // Q
+    k = min(count, arms, max(0, n.home.pop - 30))
+    if k > 0:
+        n.submit(
+            {"type": "train", "island": n.home.id, "unit": unit, "count": k}, f"train {k} {unit}s"
+        )
+    if count > k:
+        _want(n, {"arms": fp(count - k) + n.home.storage.get("arms", 0)})
+
+
+def _training(island: Island, unit: str) -> int:
+    return sum(int(t["count"]) for t in island.training if t["unit"] == unit)
+
+
+def _hull_frac(f: Fleet, n: Npc) -> int:
+    full = sum(n.balance.ships[s.cls].hull for s in f.ships.values())
+    return ratio(sum(s.hull for s in f.ships.values()), full) if full else 0
+
+
+def plan_military(n: Npc) -> None:
+    w, b, home = n.world, n.balance, n.home
+    rng = Rng(w.seed, w.tide, "npc-war", n.pid)
+    enemies = enemies_of(w, n.pid)
+    warlike = n.archetype in WARLIKE
+    aggression = n.traits.get("aggression", 500)
+
+    # Peace: accept offers and seek peace after a while (sooner for peaceful captains).
+    for e in enemies:
+        war = w.wars.get(war_key(n.pid, e), {})
+        age = w.tide - int(war.get("since", w.tide))
+        offered = f"{e}:{n.pid}" in w.peace_offers
+        losing = war_power(n) + defence_strength(home, b) < player_power(n, e)
+        patience = 30 if warlike else 10
+        if offered and (not warlike or losing or age > patience):
+            n.submit({"type": "offer_peace", "target": e}, "accept peace")
+        elif f"{n.pid}:{e}" not in w.peace_offers and (
+            (losing and age > 5) or (age > patience and rng.chance(Q - aggression // 2))
+        ):
+            n.submit({"type": "offer_peace", "target": e}, "seek peace")
+
+    # Defence.
+    if enemies:
+        target = min(home.pop // 4, 10 + 10 * len(enemies))
+        _train(n, "soldier", target - home.soldiers - _training(home, "soldier"))
+        for f in w.fleets_of(n.pid):
+            if f in warships(n):
+                continue
+            if not f.surrender_cargo or f.stance != "evasive":
+                n.submit(
+                    {
+                        "type": "fleet_options",
+                        "fleet": f.id,
+                        "stance": "evasive",
+                        "surrender_cargo": True,
+                    },
+                    "merchants avoid fights in wartime",
+                )
+
+    if not warlike:
+        return
+    ships = warships(n)
+
+    # Fleet: merge warships docked at home, set them aggressive.
+    docked = [f for f in ships if f.docked_island == home.id and f.battle is None]
+    if len(docked) >= 2:
+        main = min(docked, key=lambda f: f.id)
+        for f in docked:
+            if f.id != main.id and len(main.ships) + len(f.ships) <= 20:
+                n.submit({"type": "merge", "fleet": f.id, "into": main.id}, "form the war fleet")
+    for f in ships:
+        if f.stance != "aggressive":
+            n.submit(
+                {"type": "fleet_options", "fleet": f.id, "stance": "aggressive"}, "war fleet stance"
+            )
+
+    # Build warships.
+    if n.vigor >= fp(0.3) and has_building(home, "shipyard") and not home.ship_queue:
+        cls = "brigantine" if shipyard_level(home) >= 2 else "sloop"
+        target_ships = 2 + mul(fp(4), mul(aggression, n.vigor)) // Q
+        n_ships = sum(len(f.ships) for f in ships)
+        if n_ships < target_ships:
+            cost = dict(b.ships[cls].cost)
+            if not can_pay(home, cost, n.player if has_building(home, "counting_house") else None):
+                n.submit({"type": "build_ship", "island": home.id, "class": cls}, f"build a {cls}")
+            else:
+                _want(n, cost)
+
+    # Marines for the war fleet.
+    if ships and has_building(home, "barracks"):
+        cap = sum(marine_capacity(f, b) for f in ships)
+        have = sum(f.marines for f in ships) + home.marines + _training(home, "marine")
+        _train(n, "marine", min(cap - have, max(0, home.pop // 5)))
+
+    # Declare war on a weaker neighbour (or, for corsairs, a rich one).
+    min_vigor = fp(0.5) if n.archetype == "warlord" else fp(0.3)
+    if not enemies and ships and n.vigor >= min_vigor and w.tide >= 20:
+        own = war_power(n)
+        best = None
+        for pid, p in sorted(w.players.items()):
+            if pid == n.pid or p.state != "active" or is_protected(w, pid) or not p.home_island:
+                continue
+            ph = w.islands.get(p.home_island)
+            if ph is None or ph.owner != pid or distance(ph.hex, home.hex) > 14:
+                continue
+            if n.archetype == "corsair":
+                score = p.bank_gold + sum(i.treasury for i in w.islands_of(pid))
+                ok = own > fp(15)
+            else:
+                theirs = player_power(n, pid)
+                score = -theirs
+                ok = mul(theirs, fp(1.5)) < own
+            if ok and (best is None or (score, -pid) > best[0]):
+                best = ((score, -pid), pid)
+        if best is not None and rng.chance(mul(aggression, fp(0.3))):
+            n.submit(
+                {"type": "declare_war", "target": best[1]},
+                f"declare war on {w.players[best[1]].name}",
+            )
+
+    # Keep marines aboard in peacetime too, so a war can start with a raid.
+    for f in ships:
+        cap = marine_capacity(f, b)
+        if f.docked_island == home.id and f.battle is None and home.marines > 0 and f.marines < cap:
+            n.submit(
+                {"type": "embark", "fleet": f.id, "count": min(home.marines, cap - f.marines)},
+                "embark marines",
+            )
+            break
+
+    # Campaign.
+    if not enemies or not ships:
+        return
+    fleet = max(ships, key=lambda f: (len(f.ships), -f.id))
+    if fleet.battle is not None or fleet.path:
+        return
+    enemy = enemies[0]
+    targets = list(w.islands_of(enemy))
+    if fleet.mission:
+        # Hunting missions go stale: rethink after 12 Tides or if the war target changed.
+        m = fleet.mission
+        if m.get("type") in ("patrol", "plunder") and (
+            w.tide - int(m.get("since", w.tide)) > 12 or n.memory.get("hunting") != enemy
+        ):
+            n.submit({"type": "cancel_mission", "fleet": fleet.id}, "the hunt went cold")
+        return
+    if fleet.docked_island == home.id:
+        if _hull_frac(fleet, n) < fp(0.7):
+            return  # repairing
+        if not targets:
+            return
+        if n.archetype == "corsair" and (fleet.marines < 5 or rng.chance(fp(0.5))):
+            _plunder(n, fleet, enemy)
+            return
+        target = min(targets, key=lambda i: (distance(i.hex, home.hex), i.id))
+        _attack(n, fleet, target)
+        return
+    # Away from home.
+    if _hull_frac(fleet, n) < fp(0.6) or (fleet.marines < 5 and n.archetype == "warlord"):
+        n.submit(
+            {"type": "move", "fleet": fleet.id, "to": [{"island": home.id}]}, "return to refit"
+        )
+        return
+    here = w.island_at(fleet.hex)
+    if here is not None and here.owner == enemy and fleet.marines >= 5:
+        _attack(n, fleet, here)
+    elif n.archetype == "corsair":
+        _plunder(n, fleet, enemy)
+    else:
+        n.submit({"type": "move", "fleet": fleet.id, "to": [{"island": home.id}]}, "head home")
+
+
+def _attack(n: Npc, fleet: Fleet, target: Island) -> None:
+    need = int(n.balance.combat["occupation"]["min_marines"])
+    if target.pop <= occupation_threshold(target, n.balance) and fleet.marines >= need:
+        n.submit(
+            {"type": "occupy", "fleet": fleet.id, "island": target.id}, f"occupy {target.name}"
+        )
+    elif fleet.marines >= 5:
+        n.submit({"type": "raid", "fleet": fleet.id, "island": target.id}, f"raid {target.name}")
+
+
+def _plunder(n: Npc, fleet: Fleet, enemy: int) -> None:
+    w = n.world
+    eh = w.players[enemy].home_island
+    enemy_home = w.islands.get(eh) if eh else None
+    if enemy_home is None:
+        return
+    ports = w.free_ports()
+    port = (
+        min(ports, key=lambda p: (distance(p.hex, enemy_home.hex), p.id)) if ports else enemy_home
+    )
+    # Lurk on open sea between the enemy and its market.
+    center = None
+    for h in sorted(
+        (h for h in _ring(port.hex, 2) if is_open_sea(w, h)),
+        key=lambda h: (distance(h, enemy_home.hex), h),
+    ):
+        center = h
+        break
+    if center is None:
+        return
+    if n.submit(
+        {"type": "plunder", "fleet": fleet.id, "center": list(center), "radius": 3},
+        f"hunt {w.players[enemy].name}'s shipping",
+    ):
+        n.memory["hunting"] = enemy
+
+
+def _ring(c: tuple[int, int], r: int) -> list[tuple[int, int]]:
+    from tidewatch.hexgrid import disk
+
+    return [h for h in disk(r, c) if distance(h, c) == r]

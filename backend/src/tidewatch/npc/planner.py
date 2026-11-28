@@ -219,14 +219,18 @@ def _candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]
 
 
 def plan_construction(n: Npc) -> None:
+    from tidewatch.npc import military
+
     n.memory["wants"] = {}
     if n.home.build_queue:
         return
-    mult = fp(1.2) if n.archetype == "builder" else fp(0.9)
+    econ_mult = fp(1.2) if n.archetype == "builder" else fp(0.9)
+    war_mult = fp(1.5) if n.archetype in military.WARLIKE else fp(1.0)
     scored = []
-    for score, order, cost, why in _candidates(n):
-        s = mul(mul(fp(score), mult), max(n.vigor, fp(0.5)))
-        scored.append((s, order, cost, why))
+    for group, mult in ((_candidates(n), econ_mult), (military.candidates(n), war_mult)):
+        for score, order, cost, why in group:
+            s = mul(mul(fp(score), mult), max(n.vigor, fp(0.5)))
+            scored.append((s, order, cost, why))
     scored.sort(key=lambda t: (-t[0], str(t[1])))
     bank = bank_for(n.home, n.player)
     for _, order, cost, why in scored:
@@ -594,7 +598,11 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
         return None
     home = world.islands.get(player.home_island)
     if home is None or home.owner != pid:
-        return None
+        owned = [i for i in world.islands_of(pid) if i.settled]
+        if not owned:
+            return None
+        home = owned[0]
+        player.home_island = home.id  # the old home fell: govern from another island
     n = Npc(
         world=world,
         balance=balance,
@@ -605,7 +613,10 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
         memory=player.npc.setdefault("memory", {}),
         vigor=vigor(world, balance),
     )
+    from tidewatch.npc.military import plan_military
+
     plan_construction(n)
+    plan_military(n)
     plan_bank(n)
     plan_trade(n)
     plan_outsourcing(n)

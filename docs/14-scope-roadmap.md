@@ -38,7 +38,11 @@
 
 ## 14.3 Milestones
 
-**Status:** M1 done. M2 done in a first version: economy, Free Ports, Exchange, Mainland Company, Bank and freight, plus Trader and Builder NPC Captains and the simulation harness (`tidewatch sim`). Standing Exchange orders are still to do.
+**Status:**
+- **M1** is done.
+- **M2** is done in a first version: economy, Free Ports, Exchange, Mainland Company, Bank and freight, plus Trader and Builder NPC Captains and the simulation harness (`tidewatch sim`).
+- **M3** is done in a first version: player-to-player war and peace, sea battles, stances and missions, troops, raids, blockades, occupation, colonization, elimination and respawn, the Harbor Charter, and Warlord and Corsair NPCs.
+- **Still to do:** standing Exchange orders, splitting and merging fleets at sea, escort and intercept missions, and stolen-goods tagging.
 
 | # | Milestone | Content | Done when |
 |---|-----------|---------|-----------|

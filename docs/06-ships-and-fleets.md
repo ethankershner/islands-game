@@ -29,12 +29,12 @@
 - All materials must be in the Shipyard island's storage when construction **starts**. They are consumed up front.
 - One ship is built per Shipyard at a time. A Shipyard L2 builds 25% faster, and L3 builds 50% faster.
 - **Crew** is taken from the island's pop when the ship launches. If pop is short, the ship launches **undermanned** (see 6.4).
-- The upkeep above is in gold. Crews also eat **0.5 Food per crew member per Tide**, drawn from cargo first, then from the home port's storage.
+- The upkeep above is in gold. Crews (and colonists aboard) also eat **0.5 Food per head per Tide**, drawn from the **home island first**, and only from the hold if home can't cover it. *(Changed in M3: eating from the hold first consumed a colony's Founding Kit on the way.)*
 
 ## 6.3 Fleets
 
 - A **fleet** is 1–20 ships sharing orders. It moves at the speed of its slowest ship.
-- Fleets can be **split or merged** in port or at sea (taking 1 Tide).
+- Fleets can be **split or merged** in port (taking 1 Tide). Merging or splitting at sea is not supported yet.
 - **Allied fleets**, from players whose factions have an Alliance, or members of the same faction, can be put into a **joint fleet** under one commander. All owners keep ownership of their ships.
 - **Faction ships** are owned by the faction treasury and assigned to officers (see [08](08-factions-and-diplomacy.md)).
 

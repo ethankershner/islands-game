@@ -1,8 +1,10 @@
 # NPC Captains. See docs/10-npcs-and-threats.md 10.0.
-# M2 has Traders and Builders; the other archetypes arrive with the systems they need.
+# Diplomats and Schemers arrive with factions (M4) and intel (M5).
 archetype_weights:
-  trader: 4
-  builder: 6
+  trader: 3
+  builder: 4
+  warlord: 2
+  corsair: 1
 
 traits: [aggression, greed, loyalty, honesty]   # each 0.0-1.0, drawn uniformly
 

@@ -14,5 +14,5 @@ base_value:
   canvas: 10
   iron: 15
   tools: 30
-  arms: 30
+  arms: 20      # was 30; recipe cost is ~19 (M3 sims: marines were unaffordable)
   cannon: 60

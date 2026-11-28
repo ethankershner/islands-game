@@ -36,6 +36,8 @@ Order types::
     {"type": "embark",    "fleet": 7, "count": 40, "unit": "colonists"}   # Settler's Barque
     {"type": "colonize",  "fleet": 7, "island": 55}
     {"type": "respawn"}                                   # after losing your last island
+    {"type": "merge", "fleet": 8, "into": 7}              # both docked at the same port
+    {"type": "split", "fleet": 7, "ships": [101, 102]}    # those ships form a new fleet
 """
 
 from __future__ import annotations
@@ -83,6 +85,8 @@ ORDER_TYPES = (
     "disembark",
     "colonize",
     "respawn",
+    "merge",
+    "split",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -107,6 +111,8 @@ ORDER_PHASE = {
     "disembark": 7,
     "colonize": 3,
     "respawn": 13,
+    "merge": 7,
+    "split": 7,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -291,6 +297,29 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
                 return [f"{fleet.name} can carry only {cap - fleet.marines} more marines"]
         elif fleet.marines < count:
             return [f"{fleet.name} carries only {fleet.marines} marines"]
+        return []
+    if otype in ("merge", "split"):
+        fleet = _own_fleet(world, pid, order)
+        if fleet.battle is not None:
+            return ["the fleet is locked in battle"]
+        if fleet.docked_island is None:
+            return ["fleets can only merge or split in port"]
+        if otype == "merge":
+            other = world.fleets.get(_int(order, "into"))
+            if other is None or other.owner != pid or other.id == fleet.id:
+                return ["'into' must be another of your fleets"]
+            if other.docked_island != fleet.docked_island or other.battle is not None:
+                return ["both fleets must be docked at the same port"]
+            if len(fleet.ships) + len(other.ships) > 20:
+                return ["a fleet can have at most 20 ships"]
+            return []
+        ids = order.get("ships")
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+            raise OrderError("'ships' must be a list of ship ids")
+        if any(i not in fleet.ships for i in ids) or len(set(ids)) != len(ids):
+            return ["those ships are not all in this fleet"]
+        if len(ids) >= len(fleet.ships):
+            return ["leave at least one ship in the original fleet"]
         return []
     if otype == "respawn":
         if player.state != "eliminated":
@@ -586,6 +615,8 @@ _KEEP = {
     "disembark": ("fleet", "count"),
     "colonize": ("fleet", "island"),
     "respawn": (),
+    "merge": ("fleet", "into"),
+    "split": ("fleet", "ships"),
 }
 
 

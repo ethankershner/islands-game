@@ -41,6 +41,21 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
 
 **Result:** with 5 humans, the world is mostly NPCs and feels busy. With 40+ humans, NPCs survive only as small, passive minor powers, or as members inside human factions.
 
+### What NPCs do in war (M3)
+
+- **Everyone:** at war, NPCs build a Barracks and a Fort and train soldiers. Their merchants
+  switch to Evasive and surrender cargo rather than fight. They seek peace after a while
+  (sooner when losing, or when peaceful by nature), and accept peace offers.
+- **Warlords:** build a Shipyard (later level 2), warships and marines, and merge their
+  warships into a war fleet. When strong enough (Vigor ≥ 0.5), they declare war on a weaker
+  captain within 14 hexes, raid them, and occupy islands whose population falls low enough.
+- **Corsairs:** pick a rich captain within 14 hexes (Vigor ≥ 0.3), hunt their shipping
+  near their Free Port, and raid their islands when carrying marines. Until the Brotherhood
+  faction exists (M4), they wage ordinary wars.
+- **Known limitation:** in 200–300 Tide simulations, NPC wars are skirmishes. Raids and
+  battles happen, but no NPC has yet taken an island. NPC navies are mostly Sloops, because
+  bigger warships need an upgraded Hall and Shipyard and are expensive to supply.
+
 ### NPC personalities
 
 Each NPC Captain gets one **archetype**, plus random trait values (aggression, greed, loyalty, honesty, each from 0 to 1). Together these are its strategy weights.

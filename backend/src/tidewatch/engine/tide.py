@@ -14,7 +14,7 @@ from tidewatch.balance import Balance
 from tidewatch.engine.dispatch import Dispatch, IslandSummary
 from tidewatch.fixed import fmt, fp, mul
 from tidewatch.hexgrid import distance
-from tidewatch.model import World
+from tidewatch.model import Fleet, World
 from tidewatch.rng import Rng
 from tidewatch.rules import bank, combat, conquest, diplomacy, freight, market, raids
 from tidewatch.rules import construction as con
@@ -414,6 +414,35 @@ def phase_cargo(ctx: TideContext) -> None:
         otype = order["type"]
         if otype in ("load", "unload"):
             _load_unload(ctx, pid, order)
+        elif otype == "merge":
+            src, dst = w.fleets[order["fleet"]], w.fleets[order["into"]]
+            dst.ships.update(src.ships)
+            for res, q in src.cargo.items():
+                add_goods(dst.cargo, res, q)
+            dst.contract_cargo.update(src.contract_cargo)
+            for c in w.contracts.values():
+                if c.fleet == src.id:
+                    c.fleet = dst.id
+            dst.marines += src.marines
+            dst.colonists += src.colonists
+            del w.fleets[src.id]
+            ctx.log.add(pid, ORDERS, f"{src.name} joined {dst.name} ({len(dst.ships)} ships)")
+        elif otype == "split":
+            src = w.fleets[order["fleet"]]
+            new = Fleet(
+                id=w.new_id(),
+                owner=pid,
+                name=f"{src.name} (detached)",
+                q=src.q,
+                r=src.r,
+                home_island=src.home_island,
+                docked_island=src.docked_island,
+                stance=src.stance,
+            )
+            for sid in order["ships"]:
+                new.ships[sid] = src.ships.pop(sid)
+            w.fleets[new.id] = new
+            ctx.log.add(pid, ORDERS, f"{new.name} formed from {len(new.ships)} ships")
         elif otype in ("embark", "disembark"):
             fleet = w.fleets[order["fleet"]]
             isl = w.islands[fleet.docked_island]  # type: ignore[index]
@@ -727,6 +756,8 @@ def run_tide(
         stats["population"] = ctx.population
         stats["ledgers"] = ctx.ledgers
         stats["events"] = ctx.log.events
+        stats["battles"] = ctx.battles
+        stats["raids"] = ctx.raids
     return ctx.dispatches
 
 

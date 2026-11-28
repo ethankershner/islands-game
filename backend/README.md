@@ -4,10 +4,15 @@ Python 3.13 backend: game rules, the Tide Engine, world generation and the comma
 world runner. The design lives in [`../docs/`](../docs/README.md). Balance numbers live in
 [`../data/balance/`](../data/balance/).
 
-Status: **M2 – economy and first NPCs.** Islands, production, population, construction, ships,
-fleet movement and cargo; Free Ports, the Exchange, the Mainland Company, the Tidewater Bank and
-freight contracts; Trader and Builder NPC Captains (40 seats by default); a text Dispatch; and a
-simulation harness. There is no combat, factions, fog of war, server or database yet.
+Status: **M3 – combat.** This covers:
+- **Islands:** production, population and construction.
+- **Ships:** fleet movement, cargo, merging and splitting fleets in port.
+- **Economy:** Free Ports, the Exchange, the Mainland Company, the Tidewater Bank (with couriers) and freight contracts.
+- **Conflict:** war and peace between players; sea battles with stances, critical hits, boarding and withdrawal; patrol, plunder and blockade missions; soldiers and marines; raids, occupation and colonization; elimination and respawn; the Harbor Charter.
+- **NPC Captains** (40 seats by default): Traders, Builders, Warlords and Corsairs.
+- **Tools:** a text Dispatch, a `market` view, and a simulation harness.
+
+Not built yet: factions, treaties, fog of war, a server and a database.
 
 ## Setup
 

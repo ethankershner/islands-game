@@ -52,6 +52,14 @@ COLUMNS = (
     "freight_delivered_total",
     "freight_late_total",
     "order_events",
+    "wars",
+    "battles",
+    "ships_lost",
+    "raids",
+    "raids_won",
+    "islands_taken_total",
+    "departed_total",
+    "warships",
     "seconds",
 )
 
@@ -125,6 +133,22 @@ def _row(
         "freight_delivered_total": res.freight_delivered,
         "freight_late_total": res.freight_late,
         "order_events": npc_orders,
+        "wars": len(world.wars),
+        "battles": len(stats.get("battles", [])),
+        "ships_lost": sum(o.ships_lost_a + o.ships_lost_b for o in stats.get("battles", [])),
+        "raids": len(stats.get("raids", [])),
+        "raids_won": sum(1 for r in stats.get("raids", []) if r.won),
+        "islands_taken_total": sum(1 for c in world.chronicle if c.get("kind") == "island_taken"),
+        "departed_total": sum(1 for p in world.players.values() if p.state == "departed"),
+        "warships": sum(
+            len(f.ships)
+            for f in world.fleets.values()
+            if any(
+                s.cls in ("sloop", "brigantine", "frigate", "galleon", "ship_of_the_line")
+                for s in f.ships.values()
+            )
+            and not any(s.cls == "merchantman" for s in f.ships.values())
+        ),
         "seconds": round(seconds, 3),
     }
 
@@ -191,9 +215,11 @@ def write_report(
         "buildings",
         "hall_l2_plus",
         "gold_total",
-        "gold_bank",
-        "open_orders",
         "freight_delivered_total",
+        "wars",
+        "warships",
+        "islands_taken_total",
+        "departed_total",
     )
 
     def total(col: str) -> int:
@@ -263,6 +289,21 @@ def write_report(
             base = balance.base_value[r_name] / Q
             lines.append(f"  - {r_name}: {min(ps):.2f}-{max(ps):.2f} (base {base:g})")
 
+    wars_declared = sum(1 for c in world.chronicle if c.get("kind") == "war_declared")
+    peaces = sum(1 for c in world.chronicle if c.get("kind") == "peace")
+    lines += [
+        "",
+        "## Conflict",
+        "",
+        f"- Wars declared: {wars_declared}; peace made: {peaces}; "
+        f"wars still active: {len(world.wars)}",
+        f"- Battles: {total('battles')} (ships lost: {total('ships_lost')})",
+        f"- Raids: {total('raids')} ({total('raids_won')} succeeded)",
+        f"- Islands taken: {last['islands_taken_total']}; NPC Captains driven out: "
+        f"{last['departed_total']}",
+        f"- Warships afloat at the end: {last['warships']}",
+        f"- Colonies founded: {sum(1 for c in world.chronicle if c.get('kind') == 'colony')}",
+    ]
     lines += [
         "",
         "## NPC Captains at the end",
