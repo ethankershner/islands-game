@@ -312,6 +312,8 @@ class Player:
     infamy: int = 0  # fixed-point
     left_faction_tide: int | None = None
     last_active_tide: int = 0
+    intel_checked: int = 0  # shared reports later checked against the truth
+    intel_consistent: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -330,6 +332,8 @@ class Player:
             "infamy": self.infamy,
             "left_faction_tide": self.left_faction_tide,
             "last_active_tide": self.last_active_tide,
+            "intel_checked": self.intel_checked,
+            "intel_consistent": self.intel_consistent,
         }
 
     @classmethod
@@ -350,6 +354,8 @@ class Player:
             infamy=int(d.get("infamy", 0)),
             left_faction_tide=d.get("left_faction_tide"),
             last_active_tide=int(d.get("last_active_tide", 0)),
+            intel_checked=int(d.get("intel_checked", 0)),
+            intel_consistent=int(d.get("intel_consistent", 0)),
         )
 
 
@@ -510,6 +516,9 @@ class World:
     # Treaties: id -> {parties, clauses, proposed_by, tide, state, signed_tide}
     treaties: dict[int, dict[str, Any]] = field(default_factory=dict)
     messages: list[dict[str, Any]] = field(default_factory=list)
+    # Intel Ledgers: player -> reports (docs/09). 'forged' and some 'fleet' ids are
+    # server-only and are stripped from anything sent to a client.
+    intel: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     _island_by_hex: dict[Hex, int] | None = field(default=None, repr=False, compare=False)
 
     def new_id(self) -> int:
@@ -577,6 +586,7 @@ class World:
             "proposals": {str(k): v for k, v in sorted(self.proposals.items())},
             "treaties": {str(k): v for k, v in sorted(self.treaties.items())},
             "messages": list(self.messages),
+            "intel": {str(k): v for k, v in sorted(self.intel.items())},
         }
 
     @classmethod
@@ -630,6 +640,7 @@ class World:
         w.proposals = {int(k): v for k, v in d.get("proposals", {}).items()}
         w.treaties = {int(k): v for k, v in d.get("treaties", {}).items()}
         w.messages = list(d.get("messages", []))
+        w.intel = {int(k): list(v) for k, v in d.get("intel", {}).items()}
         return w
 
     def to_json(self) -> str:

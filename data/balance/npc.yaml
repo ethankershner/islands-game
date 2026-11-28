@@ -1,11 +1,13 @@
 # NPC Captains. See docs/10-npcs-and-threats.md 10.0.
-# Schemers arrive with intel (M5). Diplomats (M4) mostly build, and seek treaties.
+# Diplomats (M4) mostly build and seek treaties. Schemers (M5) trade in intel:
+# they share sightings with friends, and the dishonest ones bluff enemies.
 archetype_weights:
   trader: 3
   builder: 4
   warlord: 2
   corsair: 1
   diplomat: 1
+  schemer: 1
 
 traits: [aggression, greed, loyalty, honesty]   # each 0.0-1.0, drawn uniformly
 
@@ -14,6 +16,13 @@ factions:
   independent_share: 0.25  # NPCs that stay independent
   kingdom_tax: [0.15, 0.25]
   commonwealth_tax: 0.10
+
+estimates:                       # what NPCs believe about others (M5: intel only)
+  warship: 28                    # assumed power of a reported warship (a brigantine)
+  merchant: 14
+  unseen_member: 20              # assumed power of a captain whose fleets haven't been seen
+  memory_tides: 12               # forget sightings this old
+  trust_min_pct: 50              # ignore shared reports from captains below this reputation
 
 vigor:
   floor: 0.15

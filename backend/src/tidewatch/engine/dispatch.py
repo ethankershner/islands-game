@@ -55,6 +55,7 @@ class Dispatch:
     open_contracts: int = 0
     faction_line: str = ""
     messages: list[str] = field(default_factory=list)
+    intel: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -66,6 +67,7 @@ class Dispatch:
             "open_contracts": self.open_contracts,
             "faction": self.faction_line,
             "messages": list(self.messages),
+            "intel": list(self.intel),
             "events": [e.to_dict() for e in self.events],
             "islands": [s.to_dict() for s in self.islands],
         }
@@ -78,6 +80,10 @@ class Dispatch:
         )
         if self.faction_line:
             lines.append(self.faction_line)
+        if self.intel:
+            lines.append("")
+            lines.append("-- Intel --")
+            lines.extend(f"* {m}" for m in self.intel)
         if self.messages:
             lines.append("")
             lines.append("-- Messages --")

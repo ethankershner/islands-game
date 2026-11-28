@@ -24,7 +24,6 @@ from tidewatch.rules.diplomacy import (
     enemy_parties,
     has_nap,
     is_protected,
-    party_members,
     party_name,
     party_of,
     war_key,
@@ -79,12 +78,11 @@ def war_power(n: Npc) -> int:
     return sum(fleet_power(f, n.balance) for f in warships(n))
 
 
-def player_power(n: Npc, pid: int) -> int:
-    fleets = [f for f in n.world.fleets_of(pid) if f.ships]
-    home_id = n.world.players[pid].home_island
-    home = n.world.islands.get(home_id) if home_id else None
-    defence = defence_strength(home, n.balance) if home and home.owner == pid else 0
-    return sum(fleet_power(f, n.balance) for f in fleets) + defence
+def enemy_power(n: Npc, party: int) -> int:
+    """Another side's strength as this NPC believes it (intel only; npc.estimates)."""
+    from tidewatch.npc.estimates import party_power
+
+    return party_power(n, party)
 
 
 def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
@@ -106,6 +104,8 @@ def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
         add("barracks", 85 if at_war else 58, "train soldiers and marines")
     if _count(home, "shipyard") == 0 and warlike:
         add("shipyard", 62, "build warships")
+    if n.archetype == "schemer" and _count(home, "watchtower") == 0:
+        add("watchtower", 60, "eyes on the sea: intel to trade")
     if at_war and _count(home, "fort") == 0:
         add("fort", 66, "coastal guns against raiders")
     if warlike and home.hall_level >= 2:
@@ -171,9 +171,7 @@ def plan_military(n: Npc) -> None:
         war = w.wars.get(war_key(mine, ep), {})
         age = w.tide - int(war.get("since", w.tide))
         offered = f"{ep}:{mine}" in w.peace_offers
-        losing = war_power(n) + defence_strength(home, b, w) < sum(
-            player_power(n, m) for m in party_members(w, ep)
-        )
+        losing = war_power(n) + defence_strength(home, b, w) < enemy_power(n, ep)
         patience = 30 if warlike else 10
         if offered and (not warlike or losing or age > patience):
             n.submit({"type": "offer_peace", "target": ep}, "accept peace")
@@ -270,10 +268,13 @@ def plan_military(n: Npc) -> None:
             if ph is None or ph.owner != pid or distance(ph.hex, home.hex) > 14:
                 continue
             if n.archetype == "corsair":
-                score = p.bank_gold + sum(i.treasury for i in w.islands_of(pid))
+                # Bank balances are hidden: go after the shipping you've seen.
+                from tidewatch.npc.estimates import merchants_seen
+
+                score = merchants_seen(n, their_party) * 100 + len(w.islands_of(pid))
                 ok = own > fp(15)
             else:
-                theirs = player_power(n, pid)
+                theirs = enemy_power(n, their_party)
                 score = -theirs
                 ok = mul(theirs, fp(1.5)) < own
             if ok and (best is None or (score, -pid) > best[0]):

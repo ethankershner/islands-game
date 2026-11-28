@@ -112,7 +112,9 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
 
 def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
-    """Everything a player may see (M1: no fog of war yet, so geography is public)."""
+    """Everything a player may see: own assets, public geography, and intel (docs/09 9.1)."""
+    from tidewatch.rules import intel
+
     player = world.players[pid]
     islands = []
     for isl in world.islands_of(pid):
@@ -187,6 +189,13 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
         "pending_orders": world.pending_orders.get(pid, []),
         "ports": _ports(world, pid),
         "known_islands": known,
+        # Fog of war: other fleets only as this Tide's and last Tide's intel shows them.
+        "sightings": [
+            intel.client_view(r)
+            for r in sorted(
+                intel.known_reports(world, pid, world.tide - 1), key=lambda r: int(r["id"])
+            )
+        ],
     }
 
 
@@ -242,7 +251,11 @@ def cmd_captains(args: argparse.Namespace) -> int:
         wars = [world.players[e].name for e in enemies_of(world, pid)]
         names = ", ".join(i.name for i in isls) or f"({p.state})"
         dist = "" if near == 999 else str(near)
+        from tidewatch.rules.intel import reputation
+
         line = f"{pid:>4} {p.name:<16} {kind:<5} {dist:>4} {prot:>9}  {names}"
+        if p.intel_checked:
+            line += f"  | intel {reputation(world, pid)}"
         if wars:
             line += f"  | at war with: {', '.join(wars)}"
         print(line)
@@ -347,6 +360,82 @@ def cmd_send(args: argparse.Namespace) -> int:
     world.messages.append({"tide": world.tide, "from": args.sender, "to": args.to, "text": text})
     store.save_world(wdir, world)
     print(f"sent to {world.players[args.to].name}")
+    return 0
+
+
+def cmd_intel(args: argparse.Namespace) -> int:
+    from tidewatch.rules import intel
+
+    world, _ = _load(args)
+    reps = intel.known_reports(world, args.player)
+    reps.sort(key=lambda r: (-int(r["tide"]), r["id"]))
+    if args.json:
+        print(json.dumps([intel.client_view(r) for r in reps], indent=2))
+        return 0
+    if not reps:
+        print("no intel")
+    for r in reps:
+        age = world.tide - int(r["tide"])
+        who = r.get("owner_name") or r.get("party") or "unknown colours"
+        what = (
+            f"{r.get('count', '?')} ship{'' if r.get('count') == 1 else 's'}"
+            if r["fidelity"] != "glimpse"
+            else f"{r['size']} fleet"
+        )
+        extra = ""
+        if r.get("ships"):
+            extra = " [" + ", ".join(f"{s['class']} {s['hull_pct']}%" for s in r["ships"]) + "]"
+        prov = r["provenance"]
+        if prov == "received" and r["source"] in world.players:
+            prov = (
+                f"from {world.players[r['source']].name} ({intel.reputation(world, r['source'])})"
+            )
+            if r.get("checked"):
+                prov += f", {r['checked']}"
+        print(
+            f"#{r['id']} T{r['tide']} ({age} ago) {r['fidelity']:<8} {what:<12} {who:<20} "
+            f"at {[r['q'], r['r']]} heading {r.get('heading')} - {prov}{extra}"
+        )
+    return 0
+
+
+def cmd_share(args: argparse.Namespace) -> int:
+    """Sharing intel is communication: instant, not an order."""
+    from tidewatch.rules import intel
+
+    wdir = Path(args.world)
+    world, _ = _load(args)
+    known = {int(r["id"]) for r in intel.known_reports(world, args.player)}
+    if args.report not in known or args.to not in world.players:
+        print("no such report or captain", file=sys.stderr)
+        return 1
+    c = intel.share(world, args.player, args.report, args.to)
+    store.save_world(wdir, world)
+    print(f"shared report #{args.report} with {world.players[args.to].name} (as #{c['id']})")
+    return 0
+
+
+def cmd_forge(args: argparse.Namespace) -> int:
+    from tidewatch.rules import intel
+
+    wdir = Path(args.world)
+    world, _ = _load(args)
+    fields: dict[str, Any] = {
+        "q": args.q,
+        "r": args.r,
+        "fidelity": args.fidelity,
+        "size": args.size,
+        "count": args.count,
+    }
+    if args.party:
+        fields["party"] = args.party
+    if args.heading:
+        fields["heading"] = [int(x) for x in args.heading.split(",")]
+    rep = intel.forge(world, args.player, fields)
+    store.save_world(wdir, world)
+    print(
+        f"forged report #{rep['id']} (share it with: tidewatch share {args.player} {rep['id']} TO)"
+    )
     return 0
 
 
@@ -528,6 +617,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("to", type=int)
     p.add_argument("text", nargs="+")
     p.set_defaults(func=cmd_send)
+
+    p = add("intel", "a player's Intel Ledger (own, allied and received reports)")
+    p.add_argument("player", type=int)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_intel)
+
+    p = add("share", "share an intel report with another captain (instant)")
+    p.add_argument("player", type=int)
+    p.add_argument("report", type=int)
+    p.add_argument("to", type=int)
+    p.set_defaults(func=cmd_share)
+
+    p = add("forge", "make up an intel report (share it to deceive)")
+    p.add_argument("player", type=int)
+    p.add_argument("--q", type=int, required=True)
+    p.add_argument("--r", type=int, required=True)
+    p.add_argument("--fidelity", choices=["glimpse", "sighting", "full"], default="sighting")
+    p.add_argument("--size", choices=["small", "medium", "large"], default="medium")
+    p.add_argument("--count", type=int, default=5)
+    p.add_argument("--party", default=None, help="whose colours the made-up fleet flies")
+    p.add_argument("--heading", default=None, help="dq,dr")
+    p.set_defaults(func=cmd_forge)
 
     p = add("market", "show prices and the order book at a port")
     p.add_argument("port", type=int)

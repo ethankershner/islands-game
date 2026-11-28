@@ -613,12 +613,17 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
         memory=player.npc.setdefault("memory", {}),
         vigor=vigor(world, balance),
     )
+    from tidewatch.npc.estimates import remember
     from tidewatch.npc.military import plan_military
     from tidewatch.npc.politics import plan_politics
 
+    remember(n)
     plan_construction(n)
     plan_politics(n)
     plan_military(n)
+    from tidewatch.npc.schemer import plan_intel
+
+    plan_intel(n)
     plan_bank(n)
     plan_trade(n)
     plan_outsourcing(n)

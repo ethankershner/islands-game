@@ -16,7 +16,17 @@ from tidewatch.fixed import Q, fmt, fp, mul
 from tidewatch.hexgrid import distance
 from tidewatch.model import Fleet, World
 from tidewatch.rng import Rng
-from tidewatch.rules import bank, combat, conquest, diplomacy, factions, freight, market, raids
+from tidewatch.rules import (
+    bank,
+    combat,
+    conquest,
+    diplomacy,
+    factions,
+    freight,
+    intel,
+    market,
+    raids,
+)
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
@@ -65,6 +75,7 @@ class TideContext:
     construction_spent: dict[int, int] = field(default_factory=dict)
     bank_moves: dict[int, int] = field(default_factory=dict)  # island -> treasury change
     faction_costs: dict[int, int] = field(default_factory=dict)
+    new_intel: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     dispatches: dict[int, Dispatch] = field(default_factory=dict)
 
     def orders_for(self, phase: int) -> list[tuple[int, dict[str, Any]]]:
@@ -286,10 +297,12 @@ def _steer_missions(ctx: TideContext) -> None:
         elif m["type"] in ("patrol", "plunder"):
             center = (int(m["q"]), int(m["r"]))
             radius = int(m["radius"])
+            seen = intel.detected_fleets(w, fleet.owner, ctx.tide - 1)
             targets = [
                 f
                 for _, f in sorted(w.fleets.items())
-                if f.owner != fleet.owner
+                if f.id in seen
+                and f.owner != fleet.owner
                 and f.docked_island is None
                 and diplomacy.hostile(w, fleet.owner, f.owner)
                 and distance(f.hex, center) <= radius
@@ -381,6 +394,11 @@ class _Names:
     def __getitem__(self, pid: int) -> str:
         p = self.world.players.get(pid)
         return p.name if p is not None else f"#{pid}"
+
+
+def phase_detection(ctx: TideContext) -> None:
+    ctx.new_intel = intel.detect(ctx.world, ctx.balance, ctx.tide)
+    intel.check_received(ctx.world, ctx.balance, ctx.tide, ctx.new_intel)
 
 
 def phase_sea_combat(ctx: TideContext) -> None:
@@ -855,6 +873,30 @@ def phase_reports(ctx: TideContext) -> None:
                 f"{fmt(fac.tax_rate * 100, 0)}%, your FP {fmt(player.fp, 0)}"
                 + (f", {votes} proposal(s) await your vote" if votes else "")
             )
+        homes = [i.hex for i in w.islands_of(player.id)]
+        sightings = [
+            r
+            for r in intel.known_reports(w, player.id, ctx.tide)
+            if r["provenance"] in ("own", "allied", "received")
+        ]
+        near = sorted(
+            sightings,
+            key=lambda r: min((distance((r["q"], r["r"]), h) for h in homes), default=99),
+        )
+        for r in near[:4]:
+            who = r.get("owner_name") or r.get("party") or "unknown colours"
+            what = (
+                f"{r.get('count', '?')} ship{'' if r.get('count') == 1 else 's'}"
+                if r["fidelity"] != "glimpse"
+                else f"a {r['size']} fleet"
+            )
+            src = {"own": "", "allied": " (allied vision)"}.get(
+                r["provenance"],
+                f" (from {w.players[r['source']].name})" if r["source"] in w.players else "",
+            )
+            d.intel.append(f"{r['fidelity'].title()}: {what}, {who}, at {[r['q'], r['r']]}{src}")
+        if len(sightings) > 4:
+            d.intel.append(f"...and {len(sightings) - 4} more (tidewatch intel)")
         for m in w.messages:
             if m["to"] == player.id and int(m["tide"]) >= ctx.tide - 1:
                 frm = w.players[m["from"]].name if m["from"] in w.players else "?"
@@ -913,7 +955,7 @@ PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
     1: phase_diplomacy,
     2: phase_governance,
     3: phase_movement,
-    4: _noop,
+    4: phase_detection,
     5: phase_sea_combat,
     6: phase_island_actions,
     7: phase_cargo,

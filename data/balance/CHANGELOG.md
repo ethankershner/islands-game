@@ -94,3 +94,22 @@ Sims rerun on seeds 42, 7 and 1234: starvation 0, 0–8 wars, 0–6 raids, 0 sea
 **Also fixed:** a crash when an *ally's* fleet evaded or surrendered in a battle side (M4b bug, found by seed 42).
 
 **Open balance question:** conquering an unprepared NPC is cheap. One Sloop and about 25 marines took one in 31 Tides. Militia strength (20% of pop at 0.5) may be too low. Revisit after more runs.
+
+## 2026-11-28: M5 fog of war and intel
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| New file `intel.yaml` | (perfect information) | detection 5–98%, Full/Sighting share 0.33/0.66, Watchtower L1–3 range 4/5/6 and quality 8/16/30, settled islands range 1 and quality 4, reports fade after 5 Tides | M5 |
+| `npc.yaml` `estimates` (new) | NPCs read true fleet power and Bank gold | from intel: warship 28, merchant 14, unseen captain 20, memory 12 Tides, ignore sources below 50% reputation | M5 |
+| NPC `archetype_weights` | no schemers | schemer 1 | M5 |
+
+**Result** (seeds 42, 7 and 1234, 40 NPCs, 200 Tides):
+- 0–2 wars and 0–2 sea battles. The committed pre-fog runs had 1–10 wars and up to 6 battles.
+- Patrols now chase only fleets they have detected, so chance meetings at sea are rarer.
+- Part of the drop is a different archetype mix: adding Schemers changes the draws, so there are fewer warlords.
+- Changing the unseen-captain guess between 0 and 20 changed only seed 1234 (5 wars at 0, 2 at 20).
+- Schemers' reputations are about 95–100% consistent. Dishonest ones only forge in wartime, which was rare in these runs, so forging is covered by unit tests.
+- Gold growth is about 5.6–6x. Starvation 0.
+- Run time is about 40–50 ms per Tide (it was 31).
+
+**Open:** the world may now be too peaceful for a war game. If friend playtests agree, give warlords a scouting behaviour (send a Sloop to look before declaring war) rather than lowering the caution.

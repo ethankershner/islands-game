@@ -1,0 +1,18 @@
+# Fog of war and intelligence. See docs/09-intelligence.md.
+detection:
+  min_chance: 0.05
+  max_chance: 0.98
+  full_share: 0.33                # roll < 0.33 x P -> Full; < 0.66 x P -> Sighting; else Glimpse
+  sighting_share: 0.66
+  extra_sloop_quality: 0.10       # +10% observer quality per extra sloop in the fleet...
+  extra_sloop_max: 0.30           # ...up to +30%
+  run_silent: 0.6                 # signature multiplier
+  docked_max_distance: 2          # ships in harbour are only seen from this close
+  watchtower: {1: [4, 8], 2: [5, 16], 3: [6, 30]}   # level: [range, quality]
+  island: [1, 4]                  # any settled island without a Watchtower
+  size: {small: 3, medium: 8}     # ship counts: <=3 Small, <=8 Medium, else Large
+
+reports:
+  expire_tides: 5                 # markers fade and are forgotten after this
+  check_radius: 2                 # a received report is checked against own sightings this close
+  check_min_chance: 0.8           # ...or against having watched the spot this well and seen nothing

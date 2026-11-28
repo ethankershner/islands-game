@@ -2,6 +2,23 @@
 
 *Concept board: "Probabilistic detection of enemy vessels/fleets, scales in proportion to fleet size. Certain kinds of vessels are better at reconnaissance. Players can choose to share this intrigue, sell it, or lie."*
 
+## Implementation status (M5, backend)
+
+**Built:**
+- **Detection (Tide phase 4):** fleets, Watchtowers and settled islands detect, using the 9.2 formula, the three fidelities, extra-Sloop bonus, Run Silent, and the 2-hex limit for ships in harbour. Tuning lives in `data/balance/intel.yaml`.
+- **Intel Ledgers:** own, allied (shared vision, computed), received and forged reports. Reports fade after 5 Tides. Server-only fields (true fleet ids on low-fidelity reports, the `forged` flag) are never sent to clients.
+- **Fogged views:** a player's view shows other fleets only as `sightings`. Patrols and plunder missions chase only fleets their side has detected. NPC Captains judge other sides' strength from their own intel (`npc.estimates`): fleets seen, plus public island defences, plus a cautious guess for captains they haven't seen. They no longer read Bank balances.
+- **Sharing and forging:** `tidewatch share` and `tidewatch forge` are instant, like messages.
+- **Reputation (9.4):** checked against what the receiver saw at the same Tide, within 2 hexes and matching party. If the receiver watched the spot closely and saw nothing, the report counts as inconsistent.
+- **Schemer NPCs:** they build Watchtowers and pass real sightings to friendly, non-allied captains. Dishonest ones (honesty below 0.35) bluff in wartime with a forged war fleet in their own colours a few hexes off the enemy's home.
+- **Dispatch:** a new Intel section.
+
+**Not built yet:**
+- selling intel (needs an escrowed offer and accept flow),
+- the reef, squall and Hideout signature modifiers,
+- 9.5 sources,
+- the map client and mobile layout (the M5 frontend).
+
 ## 9.1 Fog of war
 
 What each player can see:
