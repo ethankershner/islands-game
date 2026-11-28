@@ -1,0 +1,4 @@
+[
+ {"type": "post_order", "port": 42, "side": "sell", "resource": "stone", "qty": 100, "price": 1.8},
+ {"type": "load", "fleet": 130, "goods": {"timber": 100}}
+]

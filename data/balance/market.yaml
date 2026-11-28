@@ -17,8 +17,9 @@ free_port:
   storage_fee_per_100: 2       # gold per 100 units of rented storage per Tide
 
 bank:
-  deposit_fee: 0.01
+  deposit_fee: 0.01            # with a Counting House on the island
   withdraw_fee: 0.01
+  courier_fee: 0.03            # deposit/withdraw from any own Harbor without one (playtest run-001)
   transfer_fee: 0.005
   storage_fee: 0.005           # per Tide, on the balance above the threshold (was 0.2%)
   storage_fee_threshold: 5000  # (was 10000)

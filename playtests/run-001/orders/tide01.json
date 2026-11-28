@@ -1,0 +1,5 @@
+[
+ {"type": "build", "island": 40, "building": "hemp_field"},
+ {"type": "build", "island": 40, "building": "spice_grove"},
+ {"type": "load", "fleet": 130, "goods": {"stone": 100}}
+]

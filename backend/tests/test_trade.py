@@ -184,17 +184,32 @@ def test_company_prices(world: World, balance: Balance) -> None:
     assert buy == fp(18) and sell == fp(30)
 
 
-def test_bank_deposit_needs_counting_house_and_charges_fee(world: World, balance: Balance) -> None:
+def test_bank_deposit_by_courier_or_counting_house(world: World, balance: Balance) -> None:
     a, _ = _players(world)
     home = home_of(world, a)
     order = {"type": "deposit", "island": home.id, "amount": 100}
-    assert any("Counting House" in e for e in ords.validate(world, balance, a, order))
+    # Courier from the Harbor: 3% fee.
+    bank_before = world.players[a].bank_gold
+    _submit(world, balance, a, order)
+    run_tide(world, balance)
+    assert world.players[a].bank_gold == bank_before + fp(97)
+    # With a Counting House: 1% fee.
     bid = world.new_id()
     home.buildings[bid] = Building(bid, "counting_house")
     bank_before = world.players[a].bank_gold
     _submit(world, balance, a, order)
     run_tide(world, balance)
     assert world.players[a].bank_gold == bank_before + fp(99)
+
+
+def test_bank_unreachable_without_harbor_or_counting_house(world: World, balance: Balance) -> None:
+    a, _ = _players(world)
+    home = home_of(world, a)
+    for bid, b in list(home.buildings.items()):
+        if b.type == "harbor":
+            del home.buildings[bid]
+    order = {"type": "deposit", "island": home.id, "amount": 100}
+    assert any("reach the Bank" in e for e in ords.validate(world, balance, a, order))
 
 
 def test_builds_can_draw_on_the_bank_through_a_counting_house(

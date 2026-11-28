@@ -161,8 +161,8 @@ The Tidewater Bank is a neutral NPC institution. It cannot be attacked and is pr
 
 | Feature | Rule |
 |---------|------|
-| **Deposit** | From an island treasury at a Counting House or Free Port. Processed at the next Tide. Fee 1%. |
-| **Withdraw** | To an island treasury with a Counting House. Processed at the next Tide. Fee 1%. |
+| **Deposit** | From the treasury of any of your islands with a **Harbor**, sent by courier (fee **3%**), or with a **Counting House** (fee 1%). Processed at the next Tide. *(The courier was added after playtest run-001: new players ran out of Bank gold after one purchase.)* |
+| **Withdraw** | To the treasury of any of your islands with a Harbor (courier, 3%) or a Counting House (1%). Processed at the next Tide. |
 | **Transfer** | Player ↔ player or player ↔ faction. Processed at the next Tide. Fee 0.5%. |
 | **Safety** | Bank balances cannot be raided, seized or stolen. |
 | **Storage fee** | 0.5% per Tide on balances above 5,000 gold. This is an anti-hoarding sink (tuned from 0.2% above 10,000). |

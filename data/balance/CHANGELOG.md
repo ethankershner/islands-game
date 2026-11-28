@@ -20,3 +20,18 @@ Every change to the balance files gets an entry naming the run that motivated it
 - Freight: 84–114 delivered, at most 1 late.
 
 **Known and accepted:** gold still accumulates, because M2 has few gold sinks. Revisit when M3 adds warships, combat losses and colonization.
+
+## 2026-11-28: Playtest run-001 fixes
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `free_ports.captains_per_port` (`worldgen.yaml`) | 4 ports for 51 spawns | at least 1 per 8 captains (7 ports) | run-001 F0: homes were 15–25 hexes from a Free Port |
+| Spawn seating | random | humans nearest a Free Port, NPCs farthest | run-001 F0 |
+| `bank.courier_fee` (`market.yaml`) | (Counting House only) | 3% from any own Harbor | run-001 F3: Bank ran dry after the first purchase |
+
+**Result** (seeds 42, 7 and 1234, 40 NPCs, 200 Tides):
+- Starvation fell to 0 Tides (was 2–5).
+- Median home pop rose to 113–120 (was 99–109).
+- Freight delivered rose to 102–132 (was 84–114).
+- Gold growth fell to 4.5–5.4x.
+- The player-to-player share dropped to 3–6%, because more Free Ports spread out the traffic.

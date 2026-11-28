@@ -129,9 +129,11 @@ def _spread(candidates: list[Island], n: int, avoid: list[Island] | None = None)
     return chosen
 
 
-def _choose_free_ports(world: World, cfg: dict[str, Any]) -> list[Island]:
+def _choose_free_ports(world: World, cfg: dict[str, Any], captains: int) -> list[Island]:
     fp_cfg = cfg["free_ports"]
-    count = max(1, len(world.islands) // int(fp_cfg["islands_per_port"]))
+    by_islands = len(world.islands) // int(fp_cfg["islands_per_port"])
+    by_captains = -(-captains // int(fp_cfg["captains_per_port"]))  # ceil
+    count = max(1, by_islands, by_captains)
     big = [i for _, i in sorted(world.islands.items()) if i.size in ("medium", "large")]
     ports = _spread(big, count)
     for isl in ports:
@@ -224,8 +226,8 @@ def generate_world(
         )
         world.islands[isl.id] = isl
 
-    ports = _choose_free_ports(world, cfg)
     needed = npcs + players + int(cfg["spawn"]["open_spawn_islands"])
+    ports = _choose_free_ports(world, cfg, needed)
     _choose_spawns(world, seed, cfg, needed, ports)
     _ensure_all_resources(world, seed, cfg)
 
@@ -234,9 +236,13 @@ def generate_world(
         raise ValueError(
             f"only {len(spawns)} spawn islands available for {players + npcs} captains"
         )
-    # Spread the captains: interleave spawn islands so NPCs and players mix.
-    rng = Rng(seed, "worldgen", "seating")
-    rng.shuffle(spawns)
+
+    # Humans get the spawns closest to a Free Port (and the closest stay open for humans
+    # who join later); NPC Captains take the farthest ones.
+    def port_distance(i: Island) -> tuple[int, int]:
+        return (min(distance(i.hex, p.hex) for p in ports), i.id)
+
+    spawns.sort(key=port_distance)
     for n in range(players):
         name = player_names[n] if player_names and n < len(player_names) else f"Captain {n + 1}"
         player = add_player(world, name, kind="test")
@@ -244,5 +250,8 @@ def generate_world(
     if npcs:
         from tidewatch.npc.seating import seat_npcs
 
-        seat_npcs(world, balance, spawns[players : players + npcs], seed)
+        npc_spawns = spawns[len(spawns) - npcs :]
+        rng = Rng(seed, "worldgen", "seating")
+        rng.shuffle(npc_spawns)
+        seat_npcs(world, balance, npc_spawns, seed)
     return world

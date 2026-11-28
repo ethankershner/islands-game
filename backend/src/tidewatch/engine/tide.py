@@ -56,6 +56,8 @@ class TideContext:
     population: dict[int, PopResult] = field(default_factory=dict)
     ledgers: dict[int, IslandLedger] = field(default_factory=dict)
     market_result: market.ClearResult | None = None
+    construction_spent: dict[int, int] = field(default_factory=dict)
+    bank_moves: dict[int, int] = field(default_factory=dict)  # island -> treasury change
     dispatches: dict[int, Dispatch] = field(default_factory=dict)
 
     def orders_for(self, phase: int) -> list[tuple[int, dict[str, Any]]]:
@@ -268,8 +270,12 @@ def phase_construction(ctx: TideContext) -> None:
         if not isl.settled or isl.owner is None:
             continue
         bank = bank_for(isl, w.players.get(isl.owner))
+        before = isl.treasury + (bank.bank_gold if bank is not None else 0)
         con.advance_build_queue(isl, b, ctx.log, bank)
         con.advance_ship_queue(w, isl, b, ctx.log, bank)
+        after = isl.treasury + (bank.bank_gold if bank is not None else 0)
+        if before > after:
+            ctx.construction_spent[isl.id] = before - after
 
 
 def phase_population(ctx: TideContext) -> None:
@@ -339,11 +345,14 @@ def phase_economy(ctx: TideContext) -> None:
         amount = fp(order["amount"])
         if order["type"] == "deposit":
             isl = w.islands[order["island"]]
+            before = isl.treasury
             got = bank.deposit(player, isl, amount, b)
+            ctx.bank_moves[isl.id] = ctx.bank_moves.get(isl.id, 0) + isl.treasury - before
             ctx.log.add(pid, ECONOMY, f"Deposited {fmt(got)} gold from {isl.name} into the Bank")
         elif order["type"] == "withdraw":
             isl = w.islands[order["island"]]
             got = bank.withdraw(player, isl, amount, b)
+            ctx.bank_moves[isl.id] = ctx.bank_moves.get(isl.id, 0) + got
             ctx.log.add(pid, ECONOMY, f"Withdrew {fmt(got)} gold from the Bank to {isl.name}")
         else:
             to = w.players[order["to"]]
@@ -389,6 +398,8 @@ def phase_reports(ctx: TideContext) -> None:
                     commerce=led.commerce if led else 0,
                     upkeep_paid=led.paid if led else 0,
                     upkeep_unpaid=led.unpaid if led else 0,
+                    construction=ctx.construction_spent.get(isl.id, 0),
+                    bank_moves=ctx.bank_moves.get(isl.id, 0),
                     gathered=dict(prod.gathered) if prod else {},
                     produced=dict(prod.produced) if prod else {},
                     wasted=dict(prod.wasted) if prod else {},

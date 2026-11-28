@@ -5,24 +5,37 @@ from __future__ import annotations
 from tidewatch.balance import Balance
 from tidewatch.fixed import Q, fp, mul
 from tidewatch.model import Island, Player, World
+from tidewatch.rules.buildings import has_building
 
 
 def fee(amount: int, balance: Balance, kind: str) -> int:
     return mul(amount, balance.m("bank", f"{kind}_fee"))
 
 
+def can_reach_bank(island: Island) -> bool:
+    """Deposits and withdrawals: a Counting House, or a courier from any Harbor."""
+    return has_building(island, "counting_house") or has_building(island, "harbor")
+
+
+def counter_fee(amount: int, island: Island, balance: Balance, kind: str) -> int:
+    """Deposit/withdraw fee: 1% with a Counting House, otherwise the courier fee (3%)."""
+    if has_building(island, "counting_house"):
+        return fee(amount, balance, kind)
+    return mul(amount, balance.m("bank", "courier_fee"))
+
+
 def deposit(player: Player, island: Island, amount: int, balance: Balance) -> int:
     """Move gold from an island treasury into the Bank. Returns the amount credited."""
     amount = min(amount, island.treasury)
     island.treasury -= amount
-    credited = amount - fee(amount, balance, "deposit")
+    credited = amount - counter_fee(amount, island, balance, "deposit")
     player.bank_gold += credited
     return credited
 
 
 def withdraw(player: Player, island: Island, amount: int, balance: Balance) -> int:
     """Move gold from the Bank to an island treasury. Returns the amount withdrawn."""
-    f = fee(amount, balance, "withdraw")
+    f = counter_fee(amount, island, balance, "withdraw")
     if player.bank_gold < amount + f:
         return 0
     player.bank_gold -= amount + f

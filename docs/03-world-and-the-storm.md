@@ -49,7 +49,7 @@ The generation pipeline:
 2. **Island placement:** Poisson-disc sampling, with a minimum gap of 3 hexes between islands and a mean of about 4.5.
 3. **Sizes:** drawn from the distribution in 3.2. Large islands are pushed toward the Reach's centre so they become strategic prizes.
 4. **Resources:** assigned by the rules in 3.3, using weighted random with constraint repair (regenerate until all constraints pass, at most 50 attempts, then relax rule 6).
-5. **Features:** 1 **Free Port** per Reach. 0–2 **Deep ruins** (Deepglass sites, see [10](10-npcs-and-threats.md)). 3–8 **reef clusters**, which are impassable to ships with speed ≤ 2 and give +1 evasion to small ships.
+5. **Features:** at least 1 **Free Port** per Reach, and at least 1 per 8 captains (including open spawns). Human players get the spawns closest to a Free Port, and NPC Captains take the farthest ones. 0–2 **Deep ruins** (Deepglass sites, see [10](10-npcs-and-threats.md)). 3–8 **reef clusters**, which are impassable to ships with speed ≤ 2 and give +1 evasion to small ships.
 6. **Spawn points:** mark about 10 islands near the Reach's outer edge as available Home Islands, within 8 hexes of a Free Port where possible. Spawn islands are set to **Medium** size (9 slots). This was raised from Small after the M1 run showed 6 slots fill up by Tide 3.
 7. **Naming:** generate island names from syllable tables in several language styles, so that Reaches have their own character.
 

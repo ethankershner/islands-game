@@ -20,11 +20,13 @@ from typing import Any
 from tidewatch.balance import Balance, load_balance
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
+from tidewatch.hexgrid import distance
 from tidewatch.model import World
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import housing_cap, slots_total, slots_used, storage_cap
 from tidewatch.rules.construction import describe
-from tidewatch.rules.movement import fleet_speed
+from tidewatch.rules.market import company_prices
+from tidewatch.rules.movement import fleet_speed, is_trading_port
 from tidewatch.worldgen import generate_world
 
 DEFAULT_WORLD = Path("worlds/default")
@@ -171,6 +173,7 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
             "hex": [i.q, i.r],
             "size": i.size,
             "owner": i.owner,
+            "free_port": i.npc_type == "free_port",
             "deposits": sorted(i.deposits),
         }
         for _, i in sorted(world.islands.items())
@@ -181,8 +184,86 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
         "islands": islands,
         "fleets": fleets,
         "pending_orders": world.pending_orders.get(pid, []),
+        "ports": _ports(world, pid),
         "known_islands": known,
     }
+
+
+def _ports(world: World, pid: int) -> list[dict[str, Any]]:
+    """Free Ports and trading ports, nearest to the player's home first."""
+    player = world.players[pid]
+    home = world.islands.get(player.home_island) if player.home_island else None
+    out = []
+    for _, isl in sorted(world.islands.items()):
+        if isl.npc_type == "free_port":
+            kind = "free_port"
+        elif is_trading_port(isl):
+            kind = "own_market" if isl.owner == pid else "trading_port"
+        else:
+            continue
+        out.append(
+            {
+                "id": isl.id,
+                "name": isl.name,
+                "kind": kind,
+                "hex": [isl.q, isl.r],
+                "distance": distance(home.hex, isl.hex) if home else None,
+                "your_goods_here": {
+                    k: fmt(v) for k, v in sorted(world.storage_at(isl, pid).items()) if v
+                }
+                if isl.owner != pid
+                else {},
+            }
+        )
+    out.sort(key=lambda p: (p["distance"] if p["distance"] is not None else 0, p["id"]))
+    return out
+
+
+def cmd_market(args: argparse.Namespace) -> int:
+    world, balance = _load(args)
+    port = world.islands.get(args.port)
+    if port is None or not is_trading_port(port):
+        print(f"island {args.port} has no Exchange", file=sys.stderr)
+        return 1
+    print(f"Exchange at {port.name} (island {port.id}) - Tide {world.tide}")
+    resources = [args.resource] if args.resource else list(balance.resources)
+    is_fp = port.npc_type == "free_port"
+    header = f"{'good':<8} {'base':>5}"
+    if is_fp:
+        header += f" {'Co. buys':>9} {'Co. sells':>9}"
+    header += f" {'last':>7} {'tide':>5} {'best bid':>14} {'best ask':>14}"
+    print(header)
+    for res in resources:
+        orders = [
+            o for o in world.market_orders.values() if o.port == port.id and o.resource == res
+        ]
+        bids = sorted((o for o in orders if o.side == "buy"), key=lambda o: -o.price)
+        asks = sorted((o for o in orders if o.side == "sell"), key=lambda o: o.price)
+        line = f"{res:<8} {fmt(balance.base_value[res]):>5}"
+        if is_fp:
+            c_buy, c_sell = company_prices(world, balance, port.id, res)
+            line += f" {fmt(c_buy, 2):>9} {fmt(c_sell, 2):>9}"
+        last = world.last_price.get(f"{port.id}:{res}")
+        line += f" {fmt(last[0], 2) if last else '-':>7} {last[1] if last else '-':>5}"
+        bid = f"{fmt(bids[0].price, 2)} x{fmt(bids[0].qty)}" if bids else "-"
+        ask = f"{fmt(asks[0].price, 2)} x{fmt(asks[0].qty)}" if asks else "-"
+        print(line + f" {bid:>14} {ask:>14}")
+    if args.player is not None:
+        mine = [
+            o for o in world.market_orders.values() if o.port == port.id and o.player == args.player
+        ]
+        print(f"\nYour open orders here: {len(mine)}")
+        for o in sorted(mine, key=lambda o: o.id):
+            print(
+                f"  #{o.id} {o.side} {fmt(o.qty)} {o.resource} at {fmt(o.price, 2)} "
+                f"(expires Tide {o.expires_tide})"
+            )
+    if is_fp:
+        print(
+            "\nThe Mainland Company trades up to "
+            f"{balance.market['mainland_company']['volume_per_tide']} units per good per Tide here."
+        )
+    return 0
 
 
 def cmd_view(args: argparse.Namespace) -> int:
@@ -288,6 +369,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file")
     p.add_argument("--dry-run", action="store_true", help="validate only")
     p.set_defaults(func=cmd_orders)
+
+    p = add("market", "show prices and the order book at a port")
+    p.add_argument("port", type=int)
+    p.add_argument("--resource", default=None)
+    p.add_argument("--player", type=int, default=None, help="also list this player's orders")
+    p.set_defaults(func=cmd_market)
 
     p = add("sim", "run a headless simulation and write a report")
     p.add_argument("--seed", type=int, default=1)

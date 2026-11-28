@@ -213,7 +213,8 @@ def _start_if_possible(
     log.add(
         island.owner,
         RESULTS,
-        f"{island.name}: started {describe(p)} ({p.remaining} Tides)",
+        f"{island.name}: started {describe(p)} "
+        + ("(done next Tide)" if p.remaining == 1 else f"({p.remaining} Tides)"),
         island=island.id,
     )
     return True

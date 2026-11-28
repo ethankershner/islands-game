@@ -36,6 +36,8 @@ class IslandSummary:
     wasted: dict[str, int]
     workers_used: int
     workers_short: int
+    construction: int = 0
+    bank_moves: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
@@ -91,6 +93,12 @@ class Dispatch:
             lines.append(
                 f"Gold: {fmt(s.treasury_after)} ({'+' if dgold >= 0 else ''}{fmt(dgold)}): "
                 f"commerce +{fmt(s.commerce)}, upkeep -{fmt(s.upkeep_paid)}"
+                + (f", construction -{fmt(s.construction)}" if s.construction else "")
+                + (
+                    f", {'to' if s.bank_moves < 0 else 'from'} Bank {fmt(abs(s.bank_moves))}"
+                    if s.bank_moves
+                    else ""
+                )
                 + (f", UNPAID {fmt(s.upkeep_unpaid)}" if s.upkeep_unpaid else "")
             )
             if s.gathered:

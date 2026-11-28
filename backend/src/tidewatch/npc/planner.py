@@ -253,9 +253,16 @@ def plan_construction(n: Npc) -> None:
 
 
 def plan_bank(n: Npc) -> None:
-    if not has_building(n.home, "counting_house"):
-        return
     keep = fp(n.cfg("bank_keep_treasury"))
+    if not has_building(n.home, "counting_house"):
+        # Without a Counting House, use the (pricier) courier only when trade money runs low.
+        if n.player.bank_gold < fp(200) and n.home.treasury > keep + fp(200):
+            amount = (n.home.treasury - keep) // Q
+            n.submit(
+                {"type": "deposit", "island": n.home.id, "amount": amount},
+                "send gold to the Bank by courier",
+            )
+        return
     if n.home.treasury > keep + fp(100):
         amount = (n.home.treasury - keep) // Q
         n.submit(

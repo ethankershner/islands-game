@@ -1,0 +1,4 @@
+[
+ {"type": "move", "fleet": 130, "to": [{"island": 42}]},
+ {"type": "post_order", "port": 42, "side": "buy", "resource": "timber", "qty": 100, "price": 5}
+]

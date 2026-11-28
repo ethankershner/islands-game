@@ -5,7 +5,8 @@ placement_attempts: 6000
 target_islands: 120        # docs/03 3.1: ~120 islands for 40 seats
 
 free_ports:
-  islands_per_port: 25     # ~1 Free Port per Reach (20-30 islands)
+  islands_per_port: 25     # at least ~1 Free Port per Reach (20-30 islands)...
+  captains_per_port: 8     # ...and at least 1 per 8 captains (incl. open spawns); playtest run-001
   name_prefix: "Free Port of"
 
 size_shares: {islet: 0.30, small: 0.35, medium: 0.25, large: 0.10}

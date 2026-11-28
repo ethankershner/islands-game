@@ -206,15 +206,15 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
         errors = con.check_owned_settled(island, pid)
         if errors:
             return errors
-        if not has_building(island, "counting_house"):
-            return [f"{island.name} needs a Counting House to reach the Bank"]
+        if not (has_building(island, "counting_house") or has_building(island, "harbor")):
+            return [f"{island.name} needs a Harbor (courier) or a Counting House to reach the Bank"]
         amount = _amount(order, "amount")
         if otype == "deposit" and island.treasury < amount:
             return [f"{island.name} has only {island.treasury / 1000:.1f} gold in its treasury"]
-        if otype == "withdraw" and player.bank_gold < amount + bank_fee(
-            amount, balance, "withdraw"
-        ):
-            return ["not enough gold in the Bank (including the 1% fee)"]
+        if otype == "withdraw":
+            rate = "withdraw_fee" if has_building(island, "counting_house") else "courier_fee"
+            if player.bank_gold < amount + mul(amount, balance.m("bank", rate)):
+                return ["not enough gold in the Bank (including the fee)"]
         return []
 
     if otype == "transfer":

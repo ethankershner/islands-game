@@ -1,0 +1,4 @@
+[
+ {"type": "deposit", "island": 40, "amount": 200},
+ {"type": "build", "island": 40, "building": "housing"}
+]
