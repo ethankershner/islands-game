@@ -2,6 +2,34 @@
 
 Factions are the social heart of the game (Pillar 3). Each faction type is a **ruleset for governance**, not just a set of stat bonuses.
 
+## Implementation status (M4)
+
+**Built:**
+- **Faction types:** Kingdoms and Commonwealths, plus independents.
+- **Membership and taxes:** founding, invites, joining, leaving, kicking, taxes, the Commons Dividend.
+- **Faction Points:** earned from taxes, battles, defence and colonies, with decay.
+- **Leadership:** Kingdom succession, with NPCs stepping aside for humans who have 50+ FP, and Commonwealth proposals and votes.
+- **Bonuses:** the faction-type bonuses.
+- **Diplomacy:** war and peace between parties.
+- **Treaties:** peace, non-aggression, alliance with mutual defence, tribute, and protection contracts. Breaking one costs Infamy.
+- **Allies in battle:** allies fight on the same side.
+- **Infamy effects:** a 2% extra sale fee at 50 or more, and refusal at Free Ports at 100 or more.
+
+**Not built yet:**
+- the Company and Brotherhood faction types,
+- Lords and other offices,
+- Revolts,
+- faction warehouses and faction-owned ships,
+- the Favor Shop,
+- demilitarized zones, island cession and ship transfer clauses,
+- the public "contracts honoured/broken" record,
+- Wonders.
+
+**Rules decided while building it:**
+- Players and factions are both "parties" in diplomacy.
+- Joining a faction ends the treaties you signed as an independent.
+- A Commonwealth that doesn't reach 3 members within 10 Tides dissolves and refunds its founder.
+
 ## 8.1 Common faction structure
 
 | Element | Description |

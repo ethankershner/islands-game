@@ -614,8 +614,10 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
         vigor=vigor(world, balance),
     )
     from tidewatch.npc.military import plan_military
+    from tidewatch.npc.politics import plan_politics
 
     plan_construction(n)
+    plan_politics(n)
     plan_military(n)
     plan_bank(n)
     plan_trade(n)

@@ -106,7 +106,9 @@ def _row(
     ledgers = stats.get("ledgers", {})
     pops = stats.get("population", {})
     treasury = sum(i.treasury for i in owned)
-    bank = sum(p.bank_gold for p in world.players.values())
+    bank = sum(p.bank_gold for p in world.players.values()) + sum(
+        f.treasury for f in world.factions.values()
+    )  # Bank accounts, including faction treasuries
     escrow = _gold_escrow(world)
     return {
         "tide": world.tide,

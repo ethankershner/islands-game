@@ -826,6 +826,23 @@ def phase_reports(ctx: TideContext) -> None:
     for _, player in sorted(w.players.items()):
         d = Dispatch(player.id, player.name, ctx.tide, events=ctx.log.for_player(player.id))
         d.bank_gold = player.bank_gold
+        fac = factions.faction_of(w, player.id)
+        if fac is not None:
+            role = " (Monarch)" if fac.leader == player.id else ""
+            votes = sum(
+                1
+                for p in w.proposals.values()
+                if int(p["faction"]) == fac.id and str(player.id) not in p["votes"]
+            )
+            d.faction_line = (
+                f"Faction: {fac.name}{role}, {fac.type}, tax "
+                f"{fmt(fac.tax_rate * 100, 0)}%, your FP {fmt(player.fp, 0)}"
+                + (f", {votes} proposal(s) await your vote" if votes else "")
+            )
+        for m in w.messages:
+            if m["to"] == player.id and int(m["tide"]) >= ctx.tide - 1:
+                frm = w.players[m["from"]].name if m["from"] in w.players else "?"
+                d.messages.append(f"{frm}: {m['text']}")
         d.open_orders = sum(1 for o in w.market_orders.values() if o.player == player.id)
         d.open_contracts = sum(
             1
@@ -906,6 +923,7 @@ def run_tide(
     for number, _name in PHASES:
         PHASE_FUNCS[number](ctx)
     world.tide = ctx.tide
+    world.messages = [m for m in world.messages if world.tide - int(m["tide"]) <= 30]
     check_invariants(world)
     if stats is not None:
         stats["market"] = ctx.market_result

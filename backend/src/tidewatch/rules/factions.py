@@ -128,6 +128,11 @@ def invite(world: World, fac: Faction, target: int, tide: int, log: EventLog) ->
 
 def join(world: World, balance: Balance, pid: int, fac: Faction, tide: int, log: EventLog) -> None:
     player = world.players[pid]
+    # Treaties you signed as an independent end: your faction speaks for you now.
+    for tid, t in sorted(world.treaties.items()):
+        if pid in t["parties"] and t["state"] in ("active", "proposed"):
+            t["state"] = "expired"
+            log.add(pid, RESULTS, f"Treaty #{tid} ended: you now belong to {fac.name}")
     fac.invites.pop(pid, None)
     fac.members.append(pid)
     player.faction = fac.id
@@ -200,22 +205,31 @@ def successor(world: World, fac: Faction) -> int | None:
     return max(pool, key=lambda m: (world.players[m].fp, -m))
 
 
-def _maybe_npc_defers(world: World, fac: Faction, log: EventLog) -> None:
+def _maybe_npc_defers(world: World, fac: Faction, log: EventLog, need_fp: int = 50 * Q) -> None:
+    """An NPC Monarch steps aside for a human member who qualifies (enough FP)."""
     if fac.type != "kingdom" or fac.leader is None:
         return
     leader = world.players[fac.leader]
-    if leader.kind == "npc":
-        best = successor(world, fac)
-        if best is not None and world.players[best].kind != "npc":
-            fac.leader = best
-            dip.log_party(
-                world,
-                log,
-                fac.id,
-                CRITICAL,
-                f"{leader.name} steps aside: "
-                f"{world.players[best].name} is the new Monarch of {fac.name}",
-            )
+    if leader.kind != "npc":
+        return
+    humans = [
+        m
+        for m in fac.members
+        if world.players[m].kind != "npc"
+        and world.players[m].state == "active"
+        and world.players[m].fp >= need_fp
+    ]
+    if humans:
+        best = max(humans, key=lambda m: (world.players[m].fp, -m))
+        fac.leader = best
+        dip.log_party(
+            world,
+            log,
+            fac.id,
+            CRITICAL,
+            f"{leader.name} steps aside: "
+            f"{world.players[best].name} is the new Monarch of {fac.name}",
+        )
 
 
 # --- governance (Tide phase 2) ------------------------------------------------------------
@@ -329,7 +343,7 @@ def governance(world: World, balance: Balance, tide: int, log: EventLog) -> None
                         f"{world.players[new].name} is the new Monarch of {fac.name}",
                     )
             else:
-                _maybe_npc_defers(world, fac, log)
+                _maybe_npc_defers(world, fac, log, fp(balance.factions["npc_defer_fp"]))
         fac.invites = {p: t for p, t in fac.invites.items() if tide - t <= 10}
 
 

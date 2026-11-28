@@ -56,6 +56,16 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
   battles happen, but no NPC has yet taken an island. NPC navies are mostly Sloops, because
   bigger warships need an upgraded Hall and Shipyard and are expensive to supply.
 
+### NPC politics (M4)
+
+- **NPC factions at world creation:** about 1 per 8 NPCs, grouped by neighbourhood. Kingdoms alternate with Commonwealths (a Commonwealth needs 3 or more members). About 25% of NPCs stay independent.
+- **Monarchs** set taxes (15–25%), invite nearby independents (humans first), and declare wars and make peace for the Kingdom.
+- **Commonwealth NPCs** propose taxes, peace and accepting treaties, and vote by personality: aggressive captains vote for war.
+- **Opinion** falls when someone declares war on the NPC or breaks a treaty with it. It rises while treaties hold, and drifts back toward 0.
+- **Diplomats** (1 in 11 NPCs) often offer non-aggression pacts and alliances to neighbours they like. Others occasionally do.
+- **Treaty offers** are answered by Opinion and archetype.
+- **Canned messages:** NPCs send them for invites, treaty offers and answers, peace offers, and being declared upon.
+
 ### NPC personalities
 
 Each NPC Captain gets one **archetype**, plus random trait values (aggression, greed, loyalty, honesty, each from 0 to 1). Together these are its strategy weights.

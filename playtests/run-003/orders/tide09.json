@@ -1,0 +1,2 @@
+[ {"type": "propose_treaty", "to": 531, "clauses": {"nap": 30}},
+  {"type": "propose_treaty", "to": 532, "clauses": {"alliance": true}} ]

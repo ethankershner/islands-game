@@ -42,7 +42,8 @@
 - **M1** is done.
 - **M2** is done in a first version: economy, Free Ports, Exchange, Mainland Company, Bank and freight, plus Trader and Builder NPC Captains and the simulation harness (`tidewatch sim`).
 - **M3** is done in a first version: player-to-player war and peace, sea battles, stances and missions, troops, raids, blockades, occupation, colonization, elimination and respawn, the Harbor Charter, and Warlord and Corsair NPCs.
-- **Still to do:** standing Exchange orders, splitting and merging fleets at sea, escort and intercept missions, stolen-goods tagging, and **save migrations** so the permanent world survives model changes (playtest run-002 W6).
+- **M4** is done in a first version: Kingdoms, Commonwealths and independents; taxes, Faction Points and governance; diplomacy between parties with treaties and Infamy; NPC factions, Diplomat NPCs, Opinion and messages. Playtest run-003 confirms the exit criterion.
+- **Still to do:** the M4 items listed in docs/08 ("Not built yet"), standing Exchange orders, splitting and merging fleets at sea, escort and intercept missions, stolen-goods tagging, and **save migrations** so the permanent world survives model changes (playtest run-002 W6).
 
 | # | Milestone | Content | Done when |
 |---|-----------|---------|-----------|

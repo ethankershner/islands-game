@@ -249,6 +249,107 @@ def cmd_captains(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_factions(args: argparse.Namespace) -> int:
+    from tidewatch.rules.diplomacy import enemy_parties, party_name
+
+    world, _ = _load(args)
+    print(f"{'id':>4} {'faction':<26} {'type':<13} {'members':>7} {'tax':>5}  leader / wars")
+    for fid, f in sorted(world.factions.items()):
+        if f.state == "dissolved":
+            continue
+        leader = world.players[f.leader].name if f.leader in world.players else "(votes)"
+        wars = [party_name(world, e) for e in enemy_parties(world, fid)]
+        state = "" if f.state == "active" else f" [{f.state}]"
+        line = (
+            f"{fid:>4} {f.name + state:<26} {f.type:<13} {len(f.members):>7} "
+            f"{fmt(f.tax_rate * 100, 0):>4}%  {leader}"
+        )
+        if wars:
+            line += f" | at war with: {', '.join(wars)}"
+        print(line)
+    return 0
+
+
+def cmd_faction(args: argparse.Namespace) -> int:
+    from tidewatch.rules.diplomacy import allies_of, enemy_parties, party_name
+
+    world, _ = _load(args)
+    f = world.factions.get(args.faction)
+    if f is None:
+        print("no such faction", file=sys.stderr)
+        return 1
+    print(f"{f.name} ({f.type}, {f.state}) - founded Tide {f.founded_tide}")
+    if f.type == "kingdom":
+        print(f"Monarch: {world.players[f.leader].name if f.leader in world.players else '-'}")
+    print(
+        f"Tax: {fmt(f.tax_rate * 100, 0)}% | treasury: {fmt(f.treasury)} gold | "
+        f"Infamy: {fmt(f.infamy)}"
+    )
+    print(
+        "Members: "
+        + ", ".join(
+            f"{world.players[m].name} ({'NPC' if world.players[m].kind == 'npc' else 'human'}, "
+            f"FP {fmt(world.players[m].fp, 0)})"
+            for m in f.members
+        )
+    )
+    wars = [party_name(world, e) for e in enemy_parties(world, f.id)]
+    allies = [party_name(world, a) for a in allies_of(world, f.id, world.tide)]
+    print(f"At war with: {', '.join(wars) or '-'} | allies: {', '.join(allies) or '-'}")
+    props = [p for p in world.proposals.values() if int(p["faction"]) == f.id]
+    for p in sorted(props, key=lambda p: p["id"]):
+        yes = sum(int(v) for v in p["votes"].values())
+        print(
+            f"  proposal #{p['id']}: {p['kind']} {p['payload']} - {yes}/{len(p['votes'])} yes, "
+            f"closes Tide {p['closes']}"
+        )
+    return 0
+
+
+def cmd_treaties(args: argparse.Namespace) -> int:
+    from tidewatch.rules.diplomacy import describe_clauses, party_name, party_of
+
+    world, _ = _load(args)
+    mine = party_of(world, args.player) if args.player is not None else None
+    for tid, t in sorted(world.treaties.items()):
+        if mine is not None and mine not in t["parties"]:
+            continue
+        if t["state"] not in ("proposed", "active") and not args.all:
+            continue
+        a, b = t["parties"]
+        until = f", until Tide {t['until']}" if t.get("until") else ""
+        print(
+            f"#{tid} [{t['state']}] {party_name(world, a)} <-> {party_name(world, b)}: "
+            f"{describe_clauses(world, t['clauses'])}{until}"
+        )
+    return 0
+
+
+def cmd_messages(args: argparse.Namespace) -> int:
+    world, _ = _load(args)
+    msgs = [m for m in world.messages if m["to"] == args.player]
+    for m in msgs[-args.last :]:
+        frm = world.players[m["from"]].name if m["from"] in world.players else "?"
+        print(f"[Tide {m['tide']}] {frm}: {m['text']}")
+    if not msgs:
+        print("no messages")
+    return 0
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    """Messages are instant: they are not orders and don't wait for the Tide."""
+    wdir = Path(args.world)
+    world, _ = _load(args)
+    if args.sender not in world.players or args.to not in world.players:
+        print("no such player", file=sys.stderr)
+        return 1
+    text = " ".join(args.text)[:500]
+    world.messages.append({"tide": world.tide, "from": args.sender, "to": args.to, "text": text})
+    store.save_world(wdir, world)
+    print(f"sent to {world.players[args.to].name}")
+    return 0
+
+
 def cmd_market(args: argparse.Namespace) -> int:
     world, balance = _load(args)
     port = world.islands.get(args.port)
@@ -404,6 +505,29 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--player", type=int, default=None)
     p.add_argument("--all", action="store_true", help="include captains who left the world")
     p.set_defaults(func=cmd_captains)
+
+    p = add("factions", "list factions")
+    p.set_defaults(func=cmd_factions)
+
+    p = add("faction", "show a faction: members, treasury, wars, proposals")
+    p.add_argument("faction", type=int)
+    p.set_defaults(func=cmd_faction)
+
+    p = add("treaties", "list treaties (yours with --player)")
+    p.add_argument("--player", type=int, default=None)
+    p.add_argument("--all", action="store_true", help="include finished treaties")
+    p.set_defaults(func=cmd_treaties)
+
+    p = add("messages", "read a player's messages")
+    p.add_argument("player", type=int)
+    p.add_argument("--last", type=int, default=20)
+    p.set_defaults(func=cmd_messages)
+
+    p = add("send", "send a message (instant)")
+    p.add_argument("sender", type=int)
+    p.add_argument("to", type=int)
+    p.add_argument("text", nargs="+")
+    p.set_defaults(func=cmd_send)
 
     p = add("market", "show prices and the order book at a port")
     p.add_argument("port", type=int)

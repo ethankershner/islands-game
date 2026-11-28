@@ -53,6 +53,8 @@ class Dispatch:
     bank_gold: int = 0
     open_orders: int = 0
     open_contracts: int = 0
+    faction_line: str = ""
+    messages: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -62,6 +64,8 @@ class Dispatch:
             "bank_gold": self.bank_gold,
             "open_orders": self.open_orders,
             "open_contracts": self.open_contracts,
+            "faction": self.faction_line,
+            "messages": list(self.messages),
             "events": [e.to_dict() for e in self.events],
             "islands": [s.to_dict() for s in self.islands],
         }
@@ -72,6 +76,12 @@ class Dispatch:
             f"Bank: {fmt(self.bank_gold)} gold | open Exchange orders: {self.open_orders} | "
             f"freight contracts: {self.open_contracts}"
         )
+        if self.faction_line:
+            lines.append(self.faction_line)
+        if self.messages:
+            lines.append("")
+            lines.append("-- Messages --")
+            lines.extend(f"* {m}" for m in self.messages)
         for cat in CATEGORIES:
             items = [e for e in self.events if e.category == cat]
             if not items:

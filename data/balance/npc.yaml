@@ -1,12 +1,19 @@
 # NPC Captains. See docs/10-npcs-and-threats.md 10.0.
-# Diplomats and Schemers arrive with factions (M4) and intel (M5).
+# Schemers arrive with intel (M5). Diplomats (M4) mostly build, and seek treaties.
 archetype_weights:
   trader: 3
   builder: 4
   warlord: 2
   corsair: 1
+  diplomat: 1
 
 traits: [aggression, greed, loyalty, honesty]   # each 0.0-1.0, drawn uniformly
+
+factions:
+  npcs_per_faction: 8      # NPC factions formed at world creation (~1 per 8 NPCs)
+  independent_share: 0.25  # NPCs that stay independent
+  kingdom_tax: [0.15, 0.25]
+  commonwealth_tax: 0.10
 
 vigor:
   floor: 0.15

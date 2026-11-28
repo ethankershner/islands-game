@@ -29,6 +29,8 @@ tax_free_rate: 0.10                  # happiness -1 per 4% of tax above this
 tax_happiness_step: 0.04
 join_cooldown: 7                     # Tides after leaving before joining another faction
 succession_inactive_tides: 7
+npc_defer_fp: 50                     # FP a human needs for an NPC Monarch to step aside
+                                     # (with 2%/Tide decay, FP levels off at ~50x the FP you earn per Tide)
 
 fp:
   per_tax_gold: 0.1                  # 1 FP per 10 gold of tax

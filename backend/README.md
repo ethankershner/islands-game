@@ -4,15 +4,14 @@ Python 3.13 backend: game rules, the Tide Engine, world generation and the comma
 world runner. The design lives in [`../docs/`](../docs/README.md). Balance numbers live in
 [`../data/balance/`](../data/balance/).
 
-Status: **M3 – combat.** This covers:
-- **Islands:** production, population and construction.
-- **Ships:** fleet movement, cargo, merging and splitting fleets in port.
-- **Economy:** Free Ports, the Exchange, the Mainland Company, the Tidewater Bank (with couriers) and freight contracts.
-- **Conflict:** war and peace between players; sea battles with stances, critical hits, boarding and withdrawal; patrol, plunder and blockade missions; soldiers and marines; raids, occupation and colonization; elimination and respawn; the Harbor Charter.
-- **NPC Captains** (40 seats by default): Traders, Builders, Warlords and Corsairs.
-- **Tools:** a text Dispatch, a `market` view, and a simulation harness.
+Status: **M4 – factions and diplomacy.** The game now covers:
+- **Islands, ships and economy:** production, population, construction, fleets and cargo; Free Ports, the Exchange, the Mainland Company, the Bank and freight.
+- **Conflict:** sea battles, raids, blockades, occupation, colonization, elimination and respawn.
+- **Factions:** Kingdoms and Commonwealths with taxes, Faction Points, Monarchs and votes.
+- **Diplomacy** between factions and independent captains: war, peace, treaties (non-aggression, alliance, tribute, protection) and Infamy.
+- **NPC Captains:** Traders, Builders, Warlords, Corsairs and Diplomats, organised in NPC factions, with Opinion and canned messages.
 
-Not built yet: factions, treaties, fog of war, a server and a database.
+Not built yet: fog of war and intel, the Company and Brotherhood factions, Wonders, a server and a database.
 
 ## Setup
 
@@ -37,6 +36,8 @@ uv run tidewatch --world ../worlds/test orders 91 my_orders.json --dry-run
 - `view` prints what a player can see, as JSON. Add `--all-islands` for the island list.
 - `captains --player ID` lists every captain's public info, nearest first: islands, wars and protection.
 - `market PORT` shows prices, the Mainland Company's rates and the order book at a port.
+- `factions`, `faction ID`, `treaties --player ID`: factions, members, wars, allies, proposals and treaties.
+- `messages ID` and `send FROM TO text...`: messages between captains. Messages are instant.
 - `orders` takes a JSON file with one order or a list of orders. See
   `src/tidewatch/rules/orders.py` for every order type (build, move, load, Exchange orders,
   Bank, freight...).

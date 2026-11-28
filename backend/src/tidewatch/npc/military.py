@@ -18,7 +18,18 @@ from tidewatch.rng import Rng
 from tidewatch.rules.buildings import can_pay, has_building, shipyard_level
 from tidewatch.rules.combat import fleet_power
 from tidewatch.rules.conquest import occupation_threshold
-from tidewatch.rules.diplomacy import enemies_of, is_protected, war_key
+from tidewatch.rules.diplomacy import (
+    allied,
+    enemies_of,
+    enemy_parties,
+    has_nap,
+    is_protected,
+    party_members,
+    party_name,
+    party_of,
+    war_key,
+)
+from tidewatch.rules.factions import can_act_for_party, faction_of
 from tidewatch.rules.movement import is_open_sea
 from tidewatch.rules.raids import defence_strength, marine_capacity
 
@@ -152,18 +163,28 @@ def plan_military(n: Npc) -> None:
     aggression = n.traits.get("aggression", 500)
 
     # Peace: accept offers and seek peace after a while (sooner for peaceful captains).
-    for e in enemies:
-        war = w.wars.get(war_key(n.pid, e), {})
+    # Only captains who act for their side (independents, Monarchs) offer peace directly;
+    # Commonwealth NPCs propose it (see npc.politics).
+    mine = party_of(w, n.pid)
+    acts, _ = can_act_for_party(w, n.pid)
+    for ep in enemy_parties(w, mine) if acts else []:
+        war = w.wars.get(war_key(mine, ep), {})
         age = w.tide - int(war.get("since", w.tide))
-        offered = f"{e}:{n.pid}" in w.peace_offers
-        losing = war_power(n) + defence_strength(home, b) < player_power(n, e)
+        offered = f"{ep}:{mine}" in w.peace_offers
+        losing = war_power(n) + defence_strength(home, b, w) < sum(
+            player_power(n, m) for m in party_members(w, ep)
+        )
         patience = 30 if warlike else 10
         if offered and (not warlike or losing or age > patience):
-            n.submit({"type": "offer_peace", "target": e}, "accept peace")
-        elif f"{n.pid}:{e}" not in w.peace_offers and (
-            (losing and age > 5) or (age > patience and rng.chance(Q - aggression // 2))
+            n.submit({"type": "offer_peace", "target": ep}, "accept peace")
+        elif (
+            f"{mine}:{ep}" not in w.peace_offers
+            and ((losing and age > 5) or (age > patience and rng.chance(Q - aggression // 2)))
+            and n.submit({"type": "offer_peace", "target": ep}, "seek peace")
         ):
-            n.submit({"type": "offer_peace", "target": e}, "seek peace")
+            from tidewatch.npc.politics import say
+
+            say(w, n.pid, ep, "peace_offer", n.archetype)
 
     # Defence. A full island makes room for a Barracks (playtest run-002 W3).
     if enemies and _count(home, "barracks") == 0 and not home.build_queue:
@@ -240,6 +261,11 @@ def plan_military(n: Npc) -> None:
         for pid, p in sorted(w.players.items()):
             if pid == n.pid or p.state != "active" or is_protected(w, pid) or not p.home_island:
                 continue
+            their_party = party_of(w, pid)
+            if their_party == mine or allied(w, their_party, mine, w.tide):
+                continue
+            if has_nap(w, their_party, mine, w.tide) and aggression < fp(0.8):
+                continue  # honour pacts unless very aggressive
             ph = w.islands.get(p.home_island)
             if ph is None or ph.owner != pid or distance(ph.hex, home.hex) > 14:
                 continue
@@ -253,10 +279,20 @@ def plan_military(n: Npc) -> None:
             if ok and (best is None or (score, -pid) > best[0]):
                 best = ((score, -pid), pid)
         if best is not None and rng.chance(mul(aggression, fp(0.3))):
-            n.submit(
-                {"type": "declare_war", "target": best[1]},
-                f"declare war on {w.players[best[1]].name}",
-            )
+            war = {"type": "declare_war", "target": party_of(w, best[1])}
+            if acts:
+                n.submit(war, f"declare war on {party_name(w, party_of(w, best[1]))}")
+            else:
+                fac = faction_of(w, n.pid)
+                if (
+                    fac is not None
+                    and fac.type == "commonwealth"
+                    and not any(
+                        int(p["faction"]) == fac.id and p["kind"] == "declare_war"
+                        for p in w.proposals.values()
+                    )
+                ):
+                    n.submit({"type": "propose", "action": war}, "propose a war")
 
     # Keep marines aboard in peacetime too, so a war can start with a raid.
     for f in ships:

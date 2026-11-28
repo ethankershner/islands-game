@@ -165,6 +165,9 @@ def test_monarch_succession_prefers_humans(balance: Balance) -> None:
     w.factions[fid].invites[human] = w.tide
     _submit(w, balance, human, {"type": "join", "faction": fid})
     run_tide(w, balance)
+    assert w.factions[fid].leader == npc1  # joining alone isn't enough
+    w.players[human].fp = fp(150)  # earned through taxes, battles and defence
+    run_tide(w, balance)
     assert w.factions[fid].leader == human  # the NPC Monarch steps aside
     del npc2
 

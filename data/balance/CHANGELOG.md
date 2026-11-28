@@ -63,4 +63,21 @@ No balance numbers changed. The rules fixes were contact intent and parley (W4),
 
 Sims rerun on seeds 42, 7 and 1234: starvation 0, 0–8 wars, 0–6 raids, 0 sea battles. Battles fell because evasive merchants no longer get pulled into contacts.
 
+## 2026-11-28: M4 (factions and diplomacy)
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| New file `factions.yaml` | — | faction types, bonuses, taxes, FP, treaty-break Infamy, Infamy effects | M4 |
+| NPC `archetype_weights` | no diplomats | diplomat 1 | M4 |
+| `npc.yaml` `factions` | — | 1 NPC faction per 8 NPCs, 25% independent, Kingdom tax 15–25%, Commonwealth 10% | M4 |
+| `npc_defer_fp` | (immediate) | 50 | run-003 D2 |
+
+**Result** (seeds 42, 7 and 1234, 40 NPCs, 200 Tides):
+- 5 NPC factions each.
+- 0–6 wars and 8–21 treaties signed, none broken. Factions make the world more peaceful.
+- Starvation 0.
+- Gold grows about 6x, counting faction treasuries, which hold about 50k idle.
+
+**Known:** faction treasuries need sinks (Wonders, the Favor Shop, faction warships).
+
 **Open balance question:** conquering an unprepared NPC is cheap. One Sloop and about 25 marines took one in 31 Tides. Militia strength (20% of pop at 0.5) may be too low. Revisit after more runs.
