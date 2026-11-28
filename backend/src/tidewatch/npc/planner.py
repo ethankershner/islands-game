@@ -1,0 +1,620 @@
+"""NPC Captain planner: rules-based, deterministic utility scoring (docs/10 10.0).
+
+Each Tide, before orders lock, every NPC Captain looks at what it can legitimately see
+and submits ordinary orders through the normal validation. M2 covers the economy:
+
+- Construction: score candidate buildings by need (food, housing, deposits, refining,
+  storage, Bank access, markets) and build the best one it can afford. Missing
+  materials become "wants".
+- Banking: deposit surplus treasury gold once it has a Counting House.
+- Trade: a merchant ship runs trips to the nearest Free Port: sell surplus, buy wants,
+  come home. Each step is a separate Tide because movement (phase 3) happens before
+  cargo (phase 7).
+- Freight: Builders whose ship is busy buy at a Free Port and post a freight contract
+  home. Traders accept nearby contracts and haul them.
+
+Vigor (fewer NPC ambitions as humans arrive) scales construction and trade appetite.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from tidewatch.balance import GOLD, Balance
+from tidewatch.fixed import Q, fp, mul, scale_int
+from tidewatch.hexgrid import distance
+from tidewatch.model import Fleet, Island, Player, World
+from tidewatch.npc.seating import vigor
+from tidewatch.rules import orders as ords
+from tidewatch.rules.buildings import (
+    bank_for,
+    can_pay,
+    has_building,
+    housing_cap,
+    level_cost,
+    slots_total,
+    slots_used,
+    storage_cap,
+)
+from tidewatch.rules.market import company_prices
+
+CONSTRUCTION_GOODS = ("timber", "stone", "planks", "iron", "tools", "fiber", "canvas", "resin")
+
+
+@dataclass
+class Npc:
+    world: World
+    balance: Balance
+    player: Player
+    home: Island
+    archetype: str
+    traits: dict[str, int]
+    memory: dict[str, Any]
+    vigor: int
+    orders: list[dict[str, Any]] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def pid(self) -> int:
+        return self.player.id
+
+    def cfg(self, key: str) -> Any:
+        return self.balance.npc["planner"][key]
+
+    def submit(self, order: dict[str, Any], why: str) -> bool:
+        errors = ords.validate(self.world, self.balance, self.pid, order)
+        if errors:
+            self.reasons.append(f"skipped {order['type']}: {'; '.join(errors)}")
+            return False
+        self.orders.append(ords.normalize(self.world, self.balance, order))
+        self.reasons.append(why)
+        return True
+
+
+def _units(x: int) -> float:
+    return x / Q
+
+
+def _merchant(world: World, pid: int) -> Fleet | None:
+    for f in world.fleets_of(pid):
+        if any(s.cls == "merchantman" for s in f.ships.values()):
+            return f
+    return None
+
+
+def _nearest_free_port(world: World, home: Island) -> Island | None:
+    ports = world.free_ports()
+    if not ports:
+        return None
+    return min(ports, key=lambda p: (distance(p.hex, home.hex), p.id))
+
+
+def food_demand(world: World, balance: Balance, island: Island) -> int:
+    per = fp(balance.population["food_per_pop"])
+    crew_per = fp(balance.population["crew_food_per_head"])
+    crew = sum(
+        s.crew
+        for f in world.fleets.values()
+        if f.home_island == island.id
+        for s in f.ships.values()
+    )
+    return island.pop * per + crew * crew_per
+
+
+def food_production_estimate(island: Island, balance: Balance) -> int:
+    total = 0
+    for b in island.buildings.values():
+        g = balance.buildings[b.type].gather
+        if g is None or g.resource != "food":
+            continue
+        mult = Q if b.level <= 1 else balance.upgrade_levels[b.level].output_mult
+        src = island.fertility if g.source == "fertility" else island.fishing
+        total += mul(mul(g.base, mult), src)
+    return total
+
+
+# --- construction ------------------------------------------------------------------
+
+
+def _count(island: Island, btype: str) -> int:
+    built = sum(1 for b in island.buildings.values() if b.type == btype)
+    queued = sum(1 for p in island.build_queue if p.kind == "build" and p.target == btype)
+    return built + queued
+
+
+def _candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
+    """(score, order, cost, reason) for each building idea, unsorted."""
+    w, b, home = n.world, n.balance, n.home
+    out: list[tuple[int, dict[str, Any], dict[str, int], str]] = []
+    free = slots_total(home, b) - slots_used(home)
+
+    def add_build(btype: str, score: int, why: str) -> None:
+        if free <= 0:
+            return
+        cost = level_cost(b.buildings[btype], 1, b)
+        out.append((score, {"type": "build", "island": home.id, "building": btype}, cost, why))
+
+    demand = food_demand(w, b, home)
+    produce = food_production_estimate(home, b)
+    if produce - demand < mul(demand, fp(0.15)):
+        if home.fertility >= fp(0.6):
+            add_build("farm", 100, "food is tight: build a farm")
+        if home.fishing > 0:
+            add_build("fishery", 95, "food is tight: build a fishery")
+    cap = housing_cap(home, b)
+    if home.pop >= cap - 4 and produce - demand >= mul(demand, fp(0.1)):
+        add_build("housing", 80, "population is near the housing cap")
+
+    gatherers = {
+        "timber": "lumber_camp",
+        "stone": "quarry",
+        "ore": "mine",
+        "fiber": "hemp_field",
+        "resin": "resin_tapper",
+        "spice": "spice_grove",
+    }
+    for res, btype in gatherers.items():
+        rich = home.deposits.get(res, 0)
+        if rich and _count(home, btype) == 0:
+            value = mul(b.base_value[res], rich) // Q
+            add_build(btype, 50 + min(30, value * 2), f"exploit the {res} deposit")
+
+    if has_building(home, "lumber_camp") and _count(home, "sawmill") == 0:
+        add_build("sawmill", 60, "turn timber into planks")
+    if has_building(home, "hemp_field") and _count(home, "weavery") == 0:
+        add_build("weavery", 45, "turn fiber into canvas")
+    if has_building(home, "mine") and _count(home, "smelter") == 0:
+        add_build("smelter", 45, "turn ore into iron")
+    if _count(home, "counting_house") == 0 and home.treasury > fp(300):
+        add_build("counting_house", 72, "reach the Bank (trade gold lives there)")
+    cap_goods = storage_cap(home, b)
+    if _count(home, "warehouse") == 0 and any(
+        v > mul(cap_goods, fp(0.7)) for v in home.storage.values()
+    ):
+        add_build("warehouse", 65, "storage is nearly full")
+    if _count(home, "market") == 0 and home.pop >= 55:
+        add_build("market", 55, "more commerce and a trading port")
+
+    # Hall upgrade once the island is full.
+    if (
+        free <= 0
+        and home.hall_level + 1 in b.hall_upgrades
+        and not any(p.kind == "hall_upgrade" for p in home.build_queue)
+    ):
+        cost = dict(b.hall_upgrades[home.hall_level + 1].cost)
+        out.append(
+            (
+                75,
+                {"type": "upgrade_hall", "island": home.id},
+                cost,
+                "island is full: upgrade the Hall",
+            )
+        )
+
+    # Upgrades of producers once the Hall allows it.
+    if home.hall_level >= 2:
+        for _, bld in sorted(home.buildings.items()):
+            if bld.level >= home.hall_level or bld.type not in (
+                "farm",
+                "fishery",
+                "lumber_camp",
+                "quarry",
+                "mine",
+                "hemp_field",
+                "sawmill",
+                "housing",
+            ):
+                continue
+            cost = level_cost(b.buildings[bld.type], bld.level + 1, b)
+            out.append(
+                (
+                    40,
+                    {"type": "upgrade", "island": home.id, "building_id": bld.id},
+                    cost,
+                    f"upgrade {bld.type} to L{bld.level + 1}",
+                )
+            )
+    return out
+
+
+def plan_construction(n: Npc) -> None:
+    n.memory["wants"] = {}
+    if n.home.build_queue:
+        return
+    mult = fp(1.2) if n.archetype == "builder" else fp(0.9)
+    scored = []
+    for score, order, cost, why in _candidates(n):
+        s = mul(mul(fp(score), mult), max(n.vigor, fp(0.5)))
+        scored.append((s, order, cost, why))
+    scored.sort(key=lambda t: (-t[0], str(t[1])))
+    bank = bank_for(n.home, n.player)
+    for _, order, cost, why in scored:
+        if ords.validate(n.world, n.balance, n.pid, order):
+            continue
+        missing = can_pay(n.home, cost, bank)
+        if not missing:
+            n.submit(order, why)
+            return
+        # Remember what we lack for the best idea we can't afford yet; keep looking for
+        # something cheaper only if the shortfall is gold (we can't buy our way out).
+        wants = {
+            r: cost[r] - n.home.storage.get(r, 0)
+            for r in missing
+            if r != GOLD and cost[r] > n.home.storage.get(r, 0)
+        }
+        if wants:
+            n.memory["wants"] = wants
+            n.reasons.append(f"want {', '.join(sorted(wants))} for: {why}")
+            return
+
+
+# --- banking ----------------------------------------------------------------------
+
+
+def plan_bank(n: Npc) -> None:
+    if not has_building(n.home, "counting_house"):
+        return
+    keep = fp(n.cfg("bank_keep_treasury"))
+    if n.home.treasury > keep + fp(100):
+        amount = (n.home.treasury - keep) // Q
+        n.submit(
+            {"type": "deposit", "island": n.home.id, "amount": amount}, "bank surplus treasury gold"
+        )
+
+
+# --- trade ------------------------------------------------------------------------
+
+
+def _surplus(n: Npc) -> dict[str, int]:
+    """Goods at home above what the NPC wants to keep, in whole-unit fixed-point."""
+    b, home = n.balance, n.home
+    reserve_tides = int(n.cfg("food_reserve_tides"))
+    keep_goods = fp(n.cfg("goods_reserve"))
+    cap = storage_cap(home, b)
+    frac = fp(n.cfg("sell_surplus_fraction"))
+    if n.archetype == "trader":
+        frac = mul(frac, fp(0.8))
+    out: dict[str, int] = {}
+    for res, have in sorted(home.storage.items()):
+        if have <= 0:
+            continue
+        if res == "food":
+            keep = food_demand(n.world, b, home) * reserve_tides
+        elif res in n.memory.get("wants", {}):
+            continue
+        elif res in CONSTRUCTION_GOODS:
+            keep = max(keep_goods, mul(cap, frac))
+        else:
+            keep = mul(cap, mul(frac, fp(0.5)))
+        extra = have - keep
+        if extra >= fp(5):
+            out[res] = (extra // Q) * Q
+    return out
+
+
+def _fit(goods: dict[str, int], room: int) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for res, q in sorted(goods.items(), key=lambda kv: (-kv[1], kv[0])):
+        if room <= 0:
+            break
+        take = min(q, (room // Q) * Q)
+        if take > 0:
+            out[res] = take
+            room -= take
+    return out
+
+
+def _goods_order(goods: dict[str, int]) -> dict[str, float]:
+    return {r: _units(q) for r, q in sorted(goods.items()) if q > 0}
+
+
+def plan_trade(n: Npc) -> None:
+    w, b = n.world, n.balance
+    ship = _merchant(w, n.pid)
+    port = _nearest_free_port(w, n.home)
+    if ship is None or port is None:
+        return
+    trip = n.memory.setdefault("trip", {"stage": "home"})
+    stage = trip.get("stage", "home")
+
+    if stage == "home":
+        if ship.docked_island != n.home.id:
+            if not ship.path:  # stranded somewhere: go home
+                n.submit(
+                    {"type": "move", "fleet": ship.id, "to": [{"island": n.home.id}]}, "return home"
+                )
+                trip.update(stage="inbound")
+            return
+        if ship.cargo and any(ship.cargo.values()):
+            n.submit(
+                {"type": "unload", "fleet": ship.id, "goods": _goods_order(ship.cargo)},
+                "unload the hold at home",
+            )
+            return
+        if n.archetype == "trader" and _try_freight(n, ship, trip):
+            return
+        room = ords.cargo_capacity(ship, b) - ship.cargo_used()
+        sell = _fit(_surplus(n), room)
+        wants = n.memory.get("wants", {})
+        appetite = mul(fp(n.cfg("min_trip_cargo")), max(Q, 2 * Q - n.vigor))
+        if sum(sell.values()) >= appetite or (wants and n.player.bank_gold > fp(50)):
+            if sell:
+                n.submit(
+                    {"type": "load", "fleet": ship.id, "goods": _goods_order(sell)},
+                    f"load surplus for {port.name}",
+                )
+            trip.update(stage="loading", port=port.id, wants={r: q for r, q in wants.items()})
+        return
+
+    if stage == "loading":
+        if n.submit(
+            {"type": "move", "fleet": ship.id, "to": [{"island": trip["port"]}]}, "sail to market"
+        ):
+            trip["stage"] = "outbound"
+        else:
+            trip["stage"] = "home"
+        return
+
+    if stage == "outbound":
+        if ship.docked_island == trip.get("port"):
+            trip.update(stage="at_port", step=0, since=w.tide)
+        else:
+            return
+
+    if stage in ("outbound", "at_port"):
+        _at_port(n, ship, trip)
+        return
+
+    if stage == "inbound":
+        if ship.docked_island == n.home.id:
+            trip.clear()
+            trip["stage"] = "home"
+            plan_trade(n)  # unload right away
+        elif not ship.path:
+            n.submit(
+                {"type": "move", "fleet": ship.id, "to": [{"island": n.home.id}]}, "return home"
+            )
+        return
+
+    if stage.startswith("freight"):
+        _continue_freight(n, ship, trip)
+
+
+def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
+    w, b = n.world, n.balance
+    port = w.islands[trip["port"]]
+    step = int(trip.get("step", 0))
+    if step == 0:
+        greedy = n.traits.get("greed", 0) > fp(0.5)
+        for res, q in sorted(ship.cargo.items()):
+            if q < Q:
+                continue
+            c_buy, _ = company_prices(w, b, port.id, res)
+            ask = (
+                max(c_buy, mul(b.base_value[res], fp(n.cfg("sell_price_mult"))))
+                if greedy
+                else c_buy
+            )
+            n.submit(
+                {
+                    "type": "post_order",
+                    "port": port.id,
+                    "side": "sell",
+                    "resource": res,
+                    "qty": _units((q // Q) * Q),
+                    "price": _units(ask),
+                },
+                f"sell {res}",
+            )
+        _post_buys(n, port, trip)
+        trip.update(step=1, since=w.tide)
+        return
+    mine = [o for o in w.market_orders.values() if o.player == n.pid and o.port == port.id]
+    if step == 1:
+        if mine and w.tide - int(trip["since"]) < 2:
+            return  # give our asks a little time
+        for o in mine:
+            n.submit({"type": "cancel_order", "order": o.id}, "withdraw unsold asks")
+        trip["step"] = 2
+        return
+    if step == 2:
+        # Dump what didn't sell (to the Company, at its price) and load what we bought.
+        store = w.storage_at(port, n.pid)
+        wants = trip.get("wants", {})
+        for res, q in sorted(store.items()):
+            if q < Q or res in wants:
+                continue
+            c_buy, _ = company_prices(w, b, port.id, res)
+            n.submit(
+                {
+                    "type": "post_order",
+                    "port": port.id,
+                    "side": "sell",
+                    "resource": res,
+                    "qty": _units((q // Q) * Q),
+                    "price": _units(c_buy),
+                },
+                f"dump {res}",
+            )
+        bought = {r: q for r, q in store.items() if r in wants and q >= Q}
+        room = ords.cargo_capacity(ship, b) - ship.cargo_used()
+        load = _fit({r: (q // Q) * Q for r, q in bought.items()}, room)
+        if load:
+            n.submit(
+                {"type": "load", "fleet": ship.id, "goods": _goods_order(load)}, "load purchases"
+            )
+        trip["step"] = 3
+        return
+    # step 3: sail home
+    if n.submit({"type": "move", "fleet": ship.id, "to": [{"island": n.home.id}]}, "sail home"):
+        trip.update(stage="inbound")
+
+
+def _post_buys(n: Npc, port: Island, trip: dict[str, Any]) -> None:
+    w, b = n.world, n.balance
+    wants: dict[str, int] = trip.get("wants", {})
+    budget = mul(n.player.bank_gold, fp(0.7))
+    for res, q in sorted(wants.items()):
+        _, c_sell = company_prices(w, b, port.id, res)
+        price = min(c_sell, mul(b.base_value[res], fp(n.cfg("buy_price_mult"))))
+        if price <= 0:
+            continue
+        units = min((q + Q - 1) // Q, (budget * Q // price) // Q)
+        if units <= 0:
+            continue
+        if n.submit(
+            {
+                "type": "post_order",
+                "port": port.id,
+                "side": "buy",
+                "resource": res,
+                "qty": units,
+                "price": _units(price),
+            },
+            f"buy {res} for construction",
+        ):
+            budget -= mul(fp(units), price)
+
+
+# --- freight ------------------------------------------------------------------------
+
+
+def _try_freight(n: Npc, ship: Fleet, trip: dict[str, Any]) -> bool:
+    w, b = n.world, n.balance
+    room = ords.cargo_capacity(ship, b) - ship.cargo_used()
+    min_rate = fp(n.cfg("freight_min_reward_per_unit"))
+    best = None
+    for _, c in sorted(w.contracts.items()):
+        if c.state != "open" or c.poster == n.pid:
+            continue
+        units = sum(c.goods.values())
+        if units <= 0 or units > room or n.player.bank_gold < c.collateral:
+            continue
+        origin, dest = w.islands[c.origin], w.islands[c.dest]
+        trip_len = distance(n.home.hex, origin.hex) + distance(origin.hex, dest.hex)
+        if trip_len > 30 or c.deadline_tide - w.tide < trip_len // 3 + 2:
+            continue
+        rate = (c.reward * Q) // units
+        if rate < min_rate:
+            continue
+        score = (c.reward, -trip_len, -c.id)
+        if best is None or score > best[0]:
+            best = (score, c)
+    if best is None:
+        return False
+    c = best[1]
+    if n.submit(
+        {"type": "accept_freight", "contract": c.id, "fleet": ship.id},
+        f"haul freight #{c.id} for {c.reward / Q:.1f} gold",
+    ):
+        trip.update(stage="freight_accepted", contract=c.id)
+        return True
+    return False
+
+
+def _continue_freight(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
+    w = n.world
+    c = w.contracts.get(int(trip.get("contract", -1)))
+    if c is None or c.hauler != n.pid or c.state in ("delivered", "expired", "cancelled", "late"):
+        trip.clear()
+        trip.update(stage="inbound")
+        if ship.docked_island != n.home.id and not ship.path:
+            n.submit(
+                {"type": "move", "fleet": ship.id, "to": [{"island": n.home.id}]},
+                "freight done: home",
+            )
+        return
+    if ship.path:
+        return
+    if c.state == "accepted" and ship.docked_island != c.origin:
+        n.submit(
+            {"type": "move", "fleet": ship.id, "to": [{"island": c.origin}]},
+            f"collect freight #{c.id}",
+        )
+    elif c.state == "loaded" and ship.docked_island != c.dest:
+        n.submit(
+            {"type": "move", "fleet": ship.id, "to": [{"island": c.dest}]},
+            f"deliver freight #{c.id}",
+        )
+
+
+def plan_outsourcing(n: Npc) -> None:
+    """Builders whose ship is away buy at the Free Port and post freight home."""
+    if n.archetype != "builder":
+        return
+    w = n.world
+    port = _nearest_free_port(w, n.home)
+    if port is None:
+        return
+    out = n.memory.setdefault("outsourced", {})
+    store = w.storage_at(port, n.pid)
+    trip_stage = n.memory.get("trip", {}).get("stage", "home")
+    # Goods waiting at the Free Port -> post a contract to bring them home.
+    waiting = {r: (q // Q) * Q for r, q in store.items() if q >= Q}
+    if waiting and trip_stage not in ("outbound", "at_port") and not out.get("contract"):
+        units = sum(waiting.values()) // Q
+        reward = max(5, scale_int(units, fp(n.cfg("freight_min_reward_per_unit"))) + 3)
+        if n.player.bank_gold >= fp(reward) and n.submit(
+            {
+                "type": "post_freight",
+                "origin": port.id,
+                "dest": n.home.id,
+                "goods": _goods_order(waiting),
+                "reward": reward,
+                "deadline": 15,
+            },
+            "hire a hauler to bring purchases home",
+        ):
+            out["contract"] = w.tide
+        return
+    if out.get("contract") and w.tide - int(out["contract"]) > 16:
+        out.pop("contract", None)
+    wants = n.memory.get("wants", {})
+    if wants and trip_stage not in ("home", "loading") and not out.get("buy_tide"):
+        _post_buys(n, port, {"wants": wants})
+        out["buy_tide"] = w.tide
+    elif out.get("buy_tide") and w.tide - int(out["buy_tide"]) > 4:
+        out.pop("buy_tide", None)
+
+
+# --- entry points -------------------------------------------------------------------
+
+
+def plan(world: World, balance: Balance, pid: int) -> Npc | None:
+    player = world.players[pid]
+    if player.npc is None or player.home_island is None:
+        return None
+    home = world.islands.get(player.home_island)
+    if home is None or home.owner != pid:
+        return None
+    n = Npc(
+        world=world,
+        balance=balance,
+        player=player,
+        home=home,
+        archetype=str(player.npc.get("archetype", "builder")),
+        traits={str(k): int(v) for k, v in player.npc.get("traits", {}).items()},
+        memory=player.npc.setdefault("memory", {}),
+        vigor=vigor(world, balance),
+    )
+    plan_construction(n)
+    plan_bank(n)
+    plan_trade(n)
+    plan_outsourcing(n)
+    n.memory["last_reasons"] = n.reasons[-8:]
+    return n
+
+
+def submit_npc_orders(world: World, balance: Balance) -> int:
+    """Plan and queue orders for every NPC Captain. Returns the number of orders."""
+    total = 0
+    for pid, player in sorted(world.players.items()):
+        if player.kind != "npc" or player.state != "active":
+            continue
+        n = plan(world, balance, pid)
+        if n is None:
+            continue
+        world.pending_orders.setdefault(pid, []).extend(n.orders)
+        total += len(n.orders)
+    return total

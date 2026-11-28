@@ -38,6 +38,8 @@
 
 ## 14.3 Milestones
 
+**Status:** M1 done. M2 done in a first version: economy, Free Ports, Exchange, Mainland Company, Bank and freight, plus Trader and Builder NPC Captains and the simulation harness (`tidewatch sim`). Standing Exchange orders are still to do.
+
 | # | Milestone | Content | Done when |
 |---|-----------|---------|-----------|
 | M0 | **Paper prototype** | Economy and combat in a spreadsheet. A tabletop playtest of a few islands with 4–6 friends over chat (1 Tide/day for 1–2 weeks), with a person playing the NPCs. | Interdependence produces trade. No obvious dominant strategy. |

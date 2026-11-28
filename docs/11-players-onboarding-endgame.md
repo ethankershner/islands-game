@@ -14,7 +14,7 @@ There is **one world**. Everyone who signs up joins it. There is no world or ser
 
 | Item | Amount |
 |------|--------|
-| Home Island | Small, fertility ≥ 0.8, fishing grounds ≥ 0.8, +1 of {Timber, Stone} + 1 random deposit |
+| Home Island | **Medium** (9 slots, 4 free at start), fertility ≥ 0.8, fishing grounds ≥ 0.8, +1 of {Timber, Stone} + 1 random deposit |
 | Buildings | Governor's Hall L1, Housing L1, Farm L1, **Fishery L1**, Harbor L1, 1 gatherer for a local deposit (5 of 6 slots) |
 | Pop | 40 (cap 70) |
 | Goods | 200 Timber, 200 Stone, 100 Food, 50 Planks |

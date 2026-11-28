@@ -5,13 +5,14 @@ crew_starvation_rate: 0.05
 
 growth_rate: 0.03
 growth_min: 1
-growth_surplus_threshold: 0.10     # food surplus must be >= 10% of consumption
+growth_surplus_threshold: 0.10     # food surplus must be >= 10% of consumption...
+growth_stock_tides: 4              # ...or flow >= 0 with at least 4 Tides of food in store
 spice_per_pop: 0.05
 spice_growth_bonus: 0.01
 starvation_rate: 0.05
 overcrowding_rate: 0.02
 
-commerce_per_pop: 1                # gold per pop per Tide
+commerce_per_pop: 0.6              # gold per pop per Tide (was 1; tuned in sim seed42-t200)
 
 happiness:
   default: 60

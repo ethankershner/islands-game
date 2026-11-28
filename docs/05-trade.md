@@ -14,10 +14,10 @@ The Exchange is one world-wide order book, split by **port**. Every order names 
 
 | Order | Description |
 |-------|-------------|
-| **Sell (limit)** | "Sell 100 Iron at Port X, min 14g each." The goods must already be in storage at Port X, and are held in escrow. |
+| **Sell (limit)** | "Sell 100 Iron at Port X, min 14g each." The goods must be in your storage at Port X, or in the hold of one of your fleets docked there, and are held in escrow. |
 | **Buy (limit)** | "Buy 100 Iron at Port X, max 16g each." The gold is held in escrow from the bank account. The buyer needs storage at Port X: their own island, a faction island with access, or rented Free Port storage. |
 | **Market** | Fill at the best available price, up to a cap set by the player. |
-| **Standing** | Repeats every Tide until cancelled, for example "buy up to 50 Food/Tide at ≤ 3g". |
+| **Standing** | Repeats every Tide until cancelled, for example "buy up to 50 Food/Tide at ≤ 3g". *(Not built yet: limit orders rest for 10 Tides instead.)* |
 
 ### Clearing
 - At Tide phase 7, each port's book is cleared using **price-time priority**. The trade price is the earlier (resting) order's price.

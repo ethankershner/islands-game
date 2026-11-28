@@ -4,9 +4,10 @@ Python 3.13 backend: game rules, the Tide Engine, world generation and the comma
 world runner. The design lives in [`../docs/`](../docs/README.md). Balance numbers live in
 [`../data/balance/`](../data/balance/).
 
-Status: **M1 – engine skeleton.** Islands, production, population, construction, ships,
-fleet movement, cargo and a text Dispatch. There is no trade, combat, factions, fog of war,
-NPC Captains, server or database yet.
+Status: **M2 – economy and first NPCs.** Islands, production, population, construction, ships,
+fleet movement and cargo; Free Ports, the Exchange, the Mainland Company, the Tidewater Bank and
+freight contracts; Trader and Builder NPC Captains (40 seats by default); a text Dispatch; and a
+simulation harness. There is no combat, factions, fog of war, server or database yet.
 
 ## Setup
 
@@ -18,7 +19,7 @@ uv sync
 ## Running a local world
 
 ```powershell
-uv run tidewatch --world ../worlds/test new-world --seed 42 --players 3
+uv run tidewatch --world ../worlds/test new-world --seed 42 --players 3 --npcs 40
 uv run tidewatch --world ../worlds/test advance 10 --bots
 uv run tidewatch --world ../worlds/test status
 uv run tidewatch --world ../worlds/test dispatch 91
@@ -26,13 +27,26 @@ uv run tidewatch --world ../worlds/test view 91
 uv run tidewatch --world ../worlds/test orders 91 my_orders.json --dry-run
 ```
 
-- `--bots` lets the scripted test players submit orders before each Tide.
+- NPC Captains always plan their own orders before each Tide. `--bots` also lets the
+  scripted test players submit orders.
 - `view` prints what a player can see, as JSON. Add `--all-islands` for the island list.
 - `orders` takes a JSON file with one order or a list of orders. See
-  `src/tidewatch/rules/orders.py` for the M1 order types.
+  `src/tidewatch/rules/orders.py` for every order type (build, move, load, Exchange orders,
+  Bank, freight...).
 
 A world directory holds `world.json` (the current state), `snapshots/` (the state before each
 Tide) and `dispatches/` (each player's report per Tide, as `.txt` and `.json`).
+
+## Simulations
+
+```powershell
+uv run tidewatch sim --seed 42 --tides 200 --npcs 40
+```
+
+This runs a headless NPC-only world and writes `metrics.csv`, `report.md` and the final
+`world.json` to `../playtests/sims/seed42-t200/`. The report covers growth, gold flows, trade,
+prices and how the NPCs end up. Balance changes and the runs behind them are logged in
+`../data/balance/CHANGELOG.md`.
 
 ## Checks
 

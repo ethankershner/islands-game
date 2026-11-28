@@ -13,7 +13,7 @@ from typing import Any
 
 from tidewatch.hexgrid import Hex
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -80,6 +80,7 @@ class Island:
     deposits: dict[str, int]  # resource -> fixed-point richness
     harbor_quality: str
     owner: int | None = None
+    npc_type: str | None = None  # "free_port" for NPC institutions
     is_home: bool = False
     spawn: bool = False  # available as a spawn island
     settled: bool = False
@@ -111,6 +112,7 @@ class Island:
             "deposits": dict(sorted(self.deposits.items())),
             "harbor_quality": self.harbor_quality,
             "owner": self.owner,
+            "npc_type": self.npc_type,
             "is_home": self.is_home,
             "spawn": self.spawn,
             "settled": self.settled,
@@ -140,6 +142,7 @@ class Island:
             deposits={str(k): int(v) for k, v in d["deposits"].items()},
             harbor_quality=str(d["harbor_quality"]),
             owner=d["owner"],
+            npc_type=d["npc_type"],
             is_home=bool(d["is_home"]),
             spawn=bool(d["spawn"]),
             settled=bool(d["settled"]),
@@ -194,10 +197,15 @@ class Fleet:
     progress: int = 0  # fixed-point fraction of a hex already travelled
     ships: dict[int, Ship] = field(default_factory=dict)
     cargo: dict[str, int] = field(default_factory=dict)  # fleet-wide hold, fixed-point
+    # Freight contract cargo, kept apart from the owner's goods: contract id -> goods.
+    contract_cargo: dict[int, dict[str, int]] = field(default_factory=dict)
 
     @property
     def hex(self) -> Hex:
         return (self.q, self.r)
+
+    def cargo_used(self) -> int:
+        return sum(self.cargo.values()) + sum(sum(g.values()) for g in self.contract_cargo.values())
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -212,6 +220,9 @@ class Fleet:
             "progress": self.progress,
             "ships": [s.to_dict() for _, s in sorted(self.ships.items())],
             "cargo": {k: v for k, v in sorted(self.cargo.items()) if v},
+            "contract_cargo": {
+                str(cid): dict(sorted(g.items())) for cid, g in sorted(self.contract_cargo.items())
+            },
         }
 
     @classmethod
@@ -227,6 +238,10 @@ class Fleet:
             path=[(int(h[0]), int(h[1])) for h in d["path"]],
             progress=int(d["progress"]),
             cargo={str(k): int(v) for k, v in d["cargo"].items()},
+            contract_cargo={
+                int(cid): {str(k): int(v) for k, v in g.items()}
+                for cid, g in d["contract_cargo"].items()
+            },
         )
         for sd in d["ships"]:
             s = Ship.from_dict(sd)
@@ -240,8 +255,10 @@ class Player:
     name: str
     kind: str  # human | npc | test
     home_island: int | None = None
-    bank_gold: int = 0  # fixed-point; the Bank itself arrives in M2
+    bank_gold: int = 0  # fixed-point, held at the Tidewater Bank
     state: str = "active"
+    # NPC Captains only: archetype, traits (fixed-point 0..1000) and planner memory.
+    npc: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -251,6 +268,7 @@ class Player:
             "home_island": self.home_island,
             "bank_gold": self.bank_gold,
             "state": self.state,
+            "npc": self.npc,
         }
 
     @classmethod
@@ -262,6 +280,81 @@ class Player:
             home_island=d["home_island"],
             bank_gold=int(d["bank_gold"]),
             state=str(d["state"]),
+            npc=d["npc"],
+        )
+
+
+@dataclass
+class MarketOrder:
+    """A resting limit order on the Exchange at one port (docs/05 5.1)."""
+
+    id: int
+    port: int
+    player: int  # 0 = the Mainland Company (never stored; injected each Tide)
+    side: str  # buy | sell
+    resource: str
+    qty: int  # fixed-point units remaining
+    price: int  # fixed-point gold per unit
+    created_tide: int
+    expires_tide: int
+    escrow: int = 0  # buy: gold held; sell: goods held (fixed-point)
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> MarketOrder:
+        return cls(
+            id=int(d["id"]),
+            port=int(d["port"]),
+            player=int(d["player"]),
+            side=str(d["side"]),
+            resource=str(d["resource"]),
+            qty=int(d["qty"]),
+            price=int(d["price"]),
+            created_tide=int(d["created_tide"]),
+            expires_tide=int(d["expires_tide"]),
+            escrow=int(d["escrow"]),
+        )
+
+
+@dataclass
+class FreightContract:
+    """A hauling job: carry goods from origin to destination for a reward (docs/05 5.2)."""
+
+    id: int
+    poster: int
+    origin: int
+    dest: int
+    goods: dict[str, int]  # fixed-point; held in escrow until picked up
+    reward: int  # fixed-point gold, escrowed from the poster's bank
+    collateral: int  # fixed-point gold the hauler must post
+    deadline_tide: int
+    created_tide: int
+    state: str = "open"  # open | accepted | loaded | delivered | expired | cancelled | late
+    hauler: int | None = None
+    fleet: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        d = dict(self.__dict__)
+        d["goods"] = dict(sorted(self.goods.items()))
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> FreightContract:
+        return cls(
+            id=int(d["id"]),
+            poster=int(d["poster"]),
+            origin=int(d["origin"]),
+            dest=int(d["dest"]),
+            goods={str(k): int(v) for k, v in d["goods"].items()},
+            reward=int(d["reward"]),
+            collateral=int(d["collateral"]),
+            deadline_tide=int(d["deadline_tide"]),
+            created_tide=int(d["created_tide"]),
+            state=str(d["state"]),
+            hauler=d["hauler"],
+            fleet=d["fleet"],
         )
 
 
@@ -272,10 +365,19 @@ class World:
     balance_version: str
     tide: int = 0
     next_id: int = 1
+    seats: int = 0  # NPC Captain seats the world was created with (docs/10 10.0)
     islands: dict[int, Island] = field(default_factory=dict)
     players: dict[int, Player] = field(default_factory=dict)
     fleets: dict[int, Fleet] = field(default_factory=dict)
     pending_orders: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
+    # Goods a player keeps at someone else's port (Free Port rental or a foreign market).
+    port_storage: dict[tuple[int, int], dict[str, int]] = field(default_factory=dict)
+    market_orders: dict[int, MarketOrder] = field(default_factory=dict)
+    contracts: dict[int, FreightContract] = field(default_factory=dict)
+    # Mainland Company price drift per "port:resource": fixed-point multipliers.
+    company_drift: dict[str, int] = field(default_factory=dict)
+    # Last trade price per "port:resource" (fixed-point gold per unit) and its Tide.
+    last_price: dict[str, list[int]] = field(default_factory=dict)
     _island_by_hex: dict[Hex, int] | None = field(default=None, repr=False, compare=False)
 
     def new_id(self) -> int:
@@ -299,6 +401,15 @@ class World:
     def fleets_of(self, player_id: int) -> list[Fleet]:
         return [f for _, f in sorted(self.fleets.items()) if f.owner == player_id]
 
+    def free_ports(self) -> list[Island]:
+        return [i for _, i in sorted(self.islands.items()) if i.npc_type == "free_port"]
+
+    def storage_at(self, port: Island, player_id: int) -> dict[str, int]:
+        """Where a player's goods live at a port: own island storage, or port storage."""
+        if port.owner == player_id:
+            return port.storage
+        return self.port_storage.setdefault((port.id, player_id), {})
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema": SCHEMA_VERSION,
@@ -307,12 +418,22 @@ class World:
             "balance_version": self.balance_version,
             "tide": self.tide,
             "next_id": self.next_id,
+            "seats": self.seats,
             "islands": [i.to_dict() for _, i in sorted(self.islands.items())],
             "players": [p.to_dict() for _, p in sorted(self.players.items())],
             "fleets": [f.to_dict() for _, f in sorted(self.fleets.items())],
             "pending_orders": {
                 str(pid): orders for pid, orders in sorted(self.pending_orders.items()) if orders
             },
+            "port_storage": [
+                {"port": port, "player": pid, "goods": {k: v for k, v in sorted(g.items()) if v}}
+                for (port, pid), g in sorted(self.port_storage.items())
+                if any(g.values())
+            ],
+            "market_orders": [o.to_dict() for _, o in sorted(self.market_orders.items())],
+            "contracts": [c.to_dict() for _, c in sorted(self.contracts.items())],
+            "company_drift": dict(sorted(self.company_drift.items())),
+            "last_price": dict(sorted(self.last_price.items())),
         }
 
     @classmethod
@@ -325,6 +446,7 @@ class World:
             balance_version=str(d["balance_version"]),
             tide=int(d["tide"]),
             next_id=int(d["next_id"]),
+            seats=int(d["seats"]),
         )
         for idict in d["islands"]:
             isl = Island.from_dict(idict)
@@ -336,6 +458,18 @@ class World:
             f = Fleet.from_dict(fdict)
             w.fleets[f.id] = f
         w.pending_orders = {int(k): list(v) for k, v in d["pending_orders"].items()}
+        for ps in d["port_storage"]:
+            w.port_storage[(int(ps["port"]), int(ps["player"]))] = {
+                str(k): int(v) for k, v in ps["goods"].items()
+            }
+        for od in d["market_orders"]:
+            o = MarketOrder.from_dict(od)
+            w.market_orders[o.id] = o
+        for cd in d["contracts"]:
+            c = FreightContract.from_dict(cd)
+            w.contracts[c.id] = c
+        w.company_drift = {str(k): int(v) for k, v in d["company_drift"].items()}
+        w.last_price = {str(k): [int(x) for x in v] for k, v in d["last_price"].items()}
         return w
 
     def to_json(self) -> str:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tidewatch.balance import GOLD, Balance, BuildingDef
 from tidewatch.fixed import Q, fp, mul
-from tidewatch.model import Building, Island
+from tidewatch.model import Building, Island, Player
 
 
 def level_cost(bdef: BuildingDef, level: int, balance: Balance) -> dict[str, int]:
@@ -51,7 +51,12 @@ def slots_used(island: Island) -> int:
 
 
 def slots_total(island: Island, balance: Balance) -> int:
-    return balance.sizes[island.size].slots
+    bonus = sum(
+        balance.hall_upgrades[lvl].slot_bonus
+        for lvl in range(2, island.hall_level + 1)
+        if lvl in balance.hall_upgrades
+    )
+    return balance.sizes[island.size].slots + bonus
 
 
 def housing_cap(island: Island, balance: Balance) -> int:
@@ -104,26 +109,44 @@ def demolish_refund(bdef: BuildingDef, level: int, balance: Balance) -> dict[str
 # --- goods ---------------------------------------------------------------------
 
 
-def can_pay(island: Island, cost: dict[str, int]) -> list[str]:
-    """Return a list of shortfalls (empty if the island can pay)."""
+def can_pay(island: Island, cost: dict[str, int], bank: Player | None = None) -> list[str]:
+    """Return a list of shortfalls (empty if the island can pay).
+
+    ``bank`` is the owner's account when the island can reach the Bank (``bank_for``).
+    """
     missing: list[str] = []
     for res, amount in sorted(cost.items()):
-        have = island.treasury if res == GOLD else island.storage.get(res, 0)
+        if res == GOLD:
+            have = island.treasury + (bank.bank_gold if bank is not None else 0)
+        else:
+            have = island.storage.get(res, 0)
         if have < amount:
             missing.append(res)
     return missing
 
 
-def pay(island: Island, cost: dict[str, int]) -> None:
+def bank_for(island: Island, owner: Player | None) -> Player | None:
+    """The owner's Bank account, if this island can reach it (has a Counting House)."""
+    if owner is not None and has_building(island, "counting_house"):
+        return owner
+    return None
+
+
+def pay(island: Island, cost: dict[str, int], bank: Player | None = None) -> None:
+    """Pay a cost from storage; gold comes from the treasury first, then the Bank."""
     for res, amount in cost.items():
         if res == GOLD:
-            island.treasury -= amount
+            from_treasury = min(island.treasury, amount)
+            island.treasury -= from_treasury
+            rest = amount - from_treasury
+            if rest:
+                if bank is None or bank.bank_gold < rest:
+                    raise AssertionError(f"island {island.id} cannot pay {amount} gold")
+                bank.bank_gold -= rest
         else:
             island.storage[res] = island.storage.get(res, 0) - amount
-        if res != GOLD and island.storage[res] < 0:
-            raise AssertionError(f"negative storage of {res} on island {island.id}")
-    if island.treasury < 0:
-        raise AssertionError(f"negative treasury on island {island.id}")
+            if island.storage[res] < 0:
+                raise AssertionError(f"negative storage of {res} on island {island.id}")
 
 
 def add_goods(store: dict[str, int], res: str, amount: int) -> None:

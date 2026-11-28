@@ -56,13 +56,26 @@ def test_slots_and_requirements_are_enforced(world: World, balance: Balance) -> 
             world, balance, pid, {"type": "build", "island": home.id, "building": "mine"}
         )
         assert any("no ore deposit" in e for e in errs)
-    # Fill the last free slot, then any further build is rejected.
-    _submit(world, balance, pid, {"type": "build", "island": home.id, "building": "housing"})
-    run_tide(world, balance)
+    # Fill every free slot (queued builds reserve slots), then any further build is rejected.
+    from tidewatch.model import Project
+    from tidewatch.rules.buildings import slots_total, slots_used
+
+    assert slots_total(home, balance) == 9  # Medium home island
+    for _ in range(slots_total(home, balance) - slots_used(home)):
+        home.build_queue.append(Project(kind="build", target="housing"))
     errs = ords.validate(
         world, balance, pid, {"type": "build", "island": home.id, "building": "housing"}
     )
     assert any("no free building slots" in e for e in errs)
+
+
+def test_hall_upgrade_adds_a_slot(world: World, balance: Balance) -> None:
+    from tidewatch.rules.buildings import slots_total
+
+    home = home_of(world, first_player(world))
+    before = slots_total(home, balance)
+    home.hall_level = 2
+    assert slots_total(home, balance) == before + 1
 
 
 def test_upgrade_needs_hall_level(world: World, balance: Balance) -> None:

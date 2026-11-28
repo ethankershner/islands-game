@@ -48,18 +48,28 @@ class Dispatch:
     tide: int
     events: list[Event] = field(default_factory=list)
     islands: list[IslandSummary] = field(default_factory=list)
+    bank_gold: int = 0
+    open_orders: int = 0
+    open_contracts: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "player": self.player,
             "player_name": self.player_name,
             "tide": self.tide,
+            "bank_gold": self.bank_gold,
+            "open_orders": self.open_orders,
+            "open_contracts": self.open_contracts,
             "events": [e.to_dict() for e in self.events],
             "islands": [s.to_dict() for s in self.islands],
         }
 
     def render(self) -> str:
         lines = [f"=== Dispatch for {self.player_name} - Tide {self.tide} ==="]
+        lines.append(
+            f"Bank: {fmt(self.bank_gold)} gold | open Exchange orders: {self.open_orders} | "
+            f"freight contracts: {self.open_contracts}"
+        )
         for cat in CATEGORIES:
             items = [e for e in self.events if e.category == cat]
             if not items:

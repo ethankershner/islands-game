@@ -29,8 +29,27 @@ def is_open_sea(world: World, h: Hex) -> bool:
     return world.in_bounds(h) and world.island_at(h) is None
 
 
+def is_trading_port(island: Island) -> bool:
+    """A port where anyone may dock and trade: a Free Port, or a player's Harbor + Market."""
+    if island.npc_type == "free_port":
+        return True
+    return (
+        island.settled
+        and island.owner is not None
+        and has_building(island, "harbor")
+        and has_building(island, "market")
+    )
+
+
 def can_dock(world: World, fleet_owner: int, island: Island) -> bool:
-    return island.owner == fleet_owner and island.settled and has_building(island, "harbor")
+    """Free Ports, and any settled island with a Harbor (peaceful docking).
+
+    Docking is not the same as trading: visitors can only keep goods or trade at a
+    trading port (a Free Port, or a Harbor + Market). Hostility rules arrive in M3.
+    """
+    if island.npc_type == "free_port":
+        return True
+    return island.settled and has_building(island, "harbor")
 
 
 def plan_route(world: World, fleet: Fleet, waypoints: list[Hex]) -> list[Hex] | None:

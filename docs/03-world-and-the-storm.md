@@ -37,7 +37,7 @@ These rules enforce **Pillar 2: Interdependence**.
 2. **Spice** appears on only about 8% of islands, and never on Islets.
 3. **Ore** appears on about 25% of islands, weighted toward Hilly terrain.
 4. Every **Reach** must contain all 7 raw resources somewhere within it.
-5. Every **Home Island** (spawn island) has fertility ≥ 0.8, fishing grounds with richness ≥ 0.8, plus at least one of {Timber, Stone}.
+5. Every **Home Island** (spawn island) is **Medium**, and has fertility ≥ 0.8, fishing grounds with richness ≥ 0.8, plus at least one of {Timber, Stone}.
 6. Within any 8-hex radius of a spawn point, all of {Timber, Stone, Fiber, Resin, Ore} must exist across the nearby islands, either uninhabited or Free Port–tradeable.
 
 ## 3.4 Reach generation
@@ -50,7 +50,7 @@ The generation pipeline:
 3. **Sizes:** drawn from the distribution in 3.2. Large islands are pushed toward the Reach's centre so they become strategic prizes.
 4. **Resources:** assigned by the rules in 3.3, using weighted random with constraint repair (regenerate until all constraints pass, at most 50 attempts, then relax rule 6).
 5. **Features:** 1 **Free Port** per Reach. 0–2 **Deep ruins** (Deepglass sites, see [10](10-npcs-and-threats.md)). 3–8 **reef clusters**, which are impassable to ships with speed ≤ 2 and give +1 evasion to small ships.
-6. **Spawn points:** mark about 10 Small islands near the Reach's outer edge as available Home Islands.
+6. **Spawn points:** mark about 10 islands near the Reach's outer edge as available Home Islands, within 8 hexes of a Free Port where possible. Spawn islands are set to **Medium** size (9 slots). This was raised from Small after the M1 run showed 6 slots fill up by Tide 3.
 7. **Naming:** generate island names from syllable tables in several language styles, so that Reaches have their own character.
 
 Generation is **seeded** from `world_seed + reach_index` and must be reproducible.

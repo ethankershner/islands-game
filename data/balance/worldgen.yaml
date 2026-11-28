@@ -1,8 +1,12 @@
 # Simplified world generation for M1. See docs/03-world-and-the-storm.md 3.3 and 3.4.
-radius: 24                 # playable hex disk radius; beyond it is the Storm
+radius: 28                 # playable hex disk radius; beyond it is the Storm
 min_island_distance: 3
-placement_attempts: 4000
-target_islands: 90
+placement_attempts: 6000
+target_islands: 120        # docs/03 3.1: ~120 islands for 40 seats
+
+free_ports:
+  islands_per_port: 25     # ~1 Free Port per Reach (20-30 islands)
+  name_prefix: "Free Port of"
 
 size_shares: {islet: 0.30, small: 0.35, medium: 0.25, large: 0.10}
 terrain_shares: {flat: 0.50, hilly: 0.35, cliffs: 0.15}
@@ -26,11 +30,13 @@ shipbuilding_set: [timber, fiber, resin, ore]
 max_shipbuilding_deposits: 2
 
 spawn:
-  size: small
+  size: medium             # was small: 6 slots filled up by Tide 3 in the M1 run
   min_fertility: 0.8
   min_fishing: 0.8
   needs_one_of: [timber, stone]
-  min_spawn_islands: 10
+  open_spawn_islands: 10   # free spawn islands kept for humans, beyond NPC seats
+  max_free_port_distance: 8
+  default_seats: 40
 
 name_syllables:
   start: [Salt, Gull, Brine, Ash, Kel, Mar, Wren, Tor, Fen, Cor, Dun, Hal, Isk, Lor, Vel, Rook]

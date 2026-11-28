@@ -1,0 +1,28 @@
+# Exchange, Mainland Company, Free Ports, Bank and freight. See docs/05-trade.md and docs/04 4.5.
+exchange:
+  seller_fee: 0.03             # of trade value, paid by the seller
+  order_lifetime: 10           # Tides before an unfilled limit order expires
+
+mainland_company:
+  sell_mult: 1.5               # Company sells at 150% of base value...
+  buy_mult: 0.6                # ...and buys at 60%
+  spice_buy_mult: 0.9          # Spice is bought at 90%, with no volume cap
+  volume_per_tide: 200         # units per good per port per Tide, each way
+  drift_step: 0.05             # price moves this much after a Tide with Company trades
+  drift_decay: 0.02            # and drifts back toward 1.0 this much per Tide
+  drift_min: 0.8
+  drift_max: 1.2
+
+free_port:
+  storage_fee_per_100: 2       # gold per 100 units of rented storage per Tide
+
+bank:
+  deposit_fee: 0.01
+  withdraw_fee: 0.01
+  transfer_fee: 0.005
+  storage_fee: 0.005           # per Tide, on the balance above the threshold (was 0.2%)
+  storage_fee_threshold: 5000  # (was 10000)
+
+freight:
+  default_collateral: 1.0      # x base value of the cargo, if the poster doesn't set one
+  max_deadline: 30             # Tides

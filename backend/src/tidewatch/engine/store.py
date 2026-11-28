@@ -15,7 +15,7 @@ from pathlib import Path
 
 from tidewatch.balance import Balance
 from tidewatch.engine.dispatch import Dispatch
-from tidewatch.engine.tide import run_tide
+from tidewatch.engine.runner import step
 from tidewatch.model import World
 
 WORLD_FILE = "world.json"
@@ -47,10 +47,16 @@ def dispatch_dir(world_dir: Path, tide: int) -> Path:
     return world_dir / "dispatches" / f"tide-{tide:04d}"
 
 
-def advance(world_dir: Path, world: World, balance: Balance) -> dict[int, Dispatch]:
-    """Snapshot, resolve one Tide, then save the new state and all Dispatches."""
+def advance(
+    world_dir: Path, world: World, balance: Balance, bots: bool = False
+) -> dict[int, Dispatch]:
+    """Snapshot, let NPCs (and bots) plan, resolve one Tide, then save state and Dispatches.
+
+    The snapshot is taken before computer players plan, so snapshot + human orders
+    replays exactly (NPC planning is deterministic).
+    """
     _write(snapshot_path(world_dir, world.tide), world.to_json())
-    dispatches = run_tide(world, balance)
+    dispatches = step(world, balance, bots=bots)
     ddir = dispatch_dir(world_dir, world.tide)
     for pid, d in sorted(dispatches.items()):
         _write(ddir / f"{pid}.json", json.dumps(d.to_dict(), sort_keys=True, indent=1) + "\n")

@@ -13,10 +13,11 @@ from typing import Any
 from tidewatch.balance import Balance
 from tidewatch.engine.dispatch import Dispatch, IslandSummary
 from tidewatch.fixed import fmt, fp
-from tidewatch.model import Fleet, World
+from tidewatch.model import World
+from tidewatch.rules import bank, freight, market
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
-from tidewatch.rules.buildings import add_goods, housing_cap, storage_cap
+from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
 from tidewatch.rules.economy import IslandLedger, run_economy
 from tidewatch.rules.events import CRITICAL, ECONOMY, ORDERS, RESULTS, EventLog
 from tidewatch.rules.governance import extra_islands
@@ -54,6 +55,7 @@ class TideContext:
     production: dict[int, ProductionResult] = field(default_factory=dict)
     population: dict[int, PopResult] = field(default_factory=dict)
     ledgers: dict[int, IslandLedger] = field(default_factory=dict)
+    market_result: market.ClearResult | None = None
     dispatches: dict[int, Dispatch] = field(default_factory=dict)
 
     def orders_for(self, phase: int) -> list[tuple[int, dict[str, Any]]]:
@@ -118,46 +120,105 @@ def phase_movement(ctx: TideContext) -> None:
             )
 
 
-def _cargo_capacity(fleet: Fleet, balance: Balance) -> int:
-    return sum(fp(balance.ships[s.cls].cargo) for s in fleet.ships.values())
+def _load_unload(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
+    w, b = ctx.world, ctx.balance
+    fleet = w.fleets[order["fleet"]]
+    assert fleet.docked_island is not None
+    isl = w.islands[fleet.docked_island]
+    store = w.storage_at(isl, pid)
+    goods = ords.parse_goods(b, order["goods"])
+    moved: dict[str, int] = {}
+    if order["type"] == "load":
+        free = ords.cargo_capacity(fleet, b) - fleet.cargo_used()
+        for res, amt in sorted(goods.items()):
+            n = max(0, min(amt, store.get(res, 0), free))
+            if n:
+                store[res] -= n
+                add_goods(fleet.cargo, res, n)
+                free -= n
+                moved[res] = n
+    else:
+        own = isl.owner == pid
+        cap = storage_cap(isl, b) if own else 10**15
+        for res, amt in sorted(goods.items()):
+            n = max(0, min(amt, fleet.cargo.get(res, 0), cap - store.get(res, 0)))
+            if n:
+                fleet.cargo[res] -= n
+                add_goods(store, res, n)
+                moved[res] = n
+    verb = "loaded" if order["type"] == "load" else "unloaded"
+    text = ", ".join(f"{fmt(v)} {k}" for k, v in sorted(moved.items())) or "nothing"
+    short = any(moved.get(k, 0) < v for k, v in goods.items())
+    ctx.log.add(
+        pid,
+        RESULTS,
+        f"{fleet.name} {verb} {text} at {isl.name}" + (" (less than ordered)" if short else ""),
+        fleet=fleet.id,
+    )
 
 
 def phase_cargo(ctx: TideContext) -> None:
+    """Cargo, freight and the Exchange, in that order."""
     w, b = ctx.world, ctx.balance
     for pid, order in ctx.orders_for(7):
         if not ctx.revalidate(pid, order):
             continue
-        fleet = w.fleets[order["fleet"]]
-        assert fleet.docked_island is not None
-        isl = w.islands[fleet.docked_island]
-        goods = ords.parse_goods(b, order["goods"])
-        moved: dict[str, int] = {}
-        if order["type"] == "load":
-            free = _cargo_capacity(fleet, b) - sum(fleet.cargo.values())
-            for res, amt in sorted(goods.items()):
-                n = max(0, min(amt, isl.storage.get(res, 0), free))
-                if n:
-                    isl.storage[res] -= n
-                    add_goods(fleet.cargo, res, n)
-                    free -= n
-                    moved[res] = n
-        else:
-            cap = storage_cap(isl, b)
-            for res, amt in sorted(goods.items()):
-                n = max(0, min(amt, fleet.cargo.get(res, 0), cap - isl.storage.get(res, 0)))
-                if n:
-                    fleet.cargo[res] -= n
-                    add_goods(isl.storage, res, n)
-                    moved[res] = n
-        verb = "loaded" if order["type"] == "load" else "unloaded"
-        text = ", ".join(f"{fmt(v)} {k}" for k, v in sorted(moved.items())) or "nothing"
-        short = any(moved.get(k, 0) < v for k, v in goods.items())
-        ctx.log.add(
-            pid,
-            RESULTS,
-            f"{fleet.name} {verb} {text} at {isl.name}" + (" (less than ordered)" if short else ""),
-            fleet=fleet.id,
-        )
+        otype = order["type"]
+        if otype in ("load", "unload"):
+            _load_unload(ctx, pid, order)
+        elif otype == "post_freight":
+            collateral = order.get("collateral")
+            c = freight.post(
+                w,
+                b,
+                pid,
+                order["origin"],
+                order["dest"],
+                ords.parse_goods(b, order["goods"]),
+                fp(order["reward"]),
+                fp(collateral) if collateral is not None else None,
+                int(order["deadline"]),
+                ctx.tide,
+            )
+            ctx.log.add(
+                pid,
+                ORDERS,
+                f"Posted freight #{c.id}: {w.islands[c.origin].name} -> "
+                f"{w.islands[c.dest].name}, reward {fmt(c.reward)}",
+            )
+        elif otype == "accept_freight":
+            c = freight.accept(w, pid, order["contract"], order["fleet"])
+            ctx.log.add(pid, ORDERS, f"Accepted freight #{c.id} (collateral {fmt(c.collateral)})")
+            ctx.log.add(c.poster, RESULTS, f"Freight #{c.id} was accepted by {w.players[pid].name}")
+        elif otype == "cancel_freight":
+            freight.cancel(w, order["contract"])
+            ctx.log.add(pid, ORDERS, f"Cancelled freight #{order['contract']}")
+        elif otype == "post_order":
+            port = w.islands[order["port"]]
+            o = market.post_order(
+                w,
+                b,
+                pid,
+                port,
+                order["side"],
+                order["resource"],
+                fp(order["qty"]),
+                fp(order["price"]),
+                ctx.tide,
+            )
+            ctx.log.add(
+                pid,
+                ORDERS,
+                f"Posted {o.side} order #{o.id}: {fmt(o.qty)} {o.resource} "
+                f"at {fmt(o.price, 2)} at {port.name}",
+            )
+        elif otype == "cancel_order":
+            o = market.cancel_order(w, order["order"])
+            if o is not None:
+                ctx.log.add(pid, ORDERS, f"Cancelled order #{o.id}")
+    freight.process(w, b, ctx.tide, ctx.log)
+    ctx.market_result = market.clear(w, b, ctx.tide, ctx.log)
+    freight.prune(w, ctx.tide)
 
 
 def phase_production(ctx: TideContext) -> None:
@@ -172,7 +233,7 @@ def phase_production(ctx: TideContext) -> None:
         )
     extra_cache: dict[int, int] = {}
     for _, isl in sorted(w.islands.items()):
-        if not isl.settled:
+        if not isl.settled or isl.owner is None:
             continue
         extra = 0
         if isl.owner is not None:
@@ -204,10 +265,11 @@ def phase_construction(ctx: TideContext) -> None:
             p = con.enqueue_ship(isl, order["class"], order.get("name"))
         ctx.log.add(pid, ORDERS, f"{isl.name}: queued {con.describe(p)}", island=isl.id)
     for _, isl in sorted(w.islands.items()):
-        if not isl.settled:
+        if not isl.settled or isl.owner is None:
             continue
-        con.advance_build_queue(isl, b, ctx.log)
-        con.advance_ship_queue(w, isl, b, ctx.log)
+        bank = bank_for(isl, w.players.get(isl.owner))
+        con.advance_build_queue(isl, b, ctx.log, bank)
+        con.advance_ship_queue(w, isl, b, ctx.log, bank)
 
 
 def phase_population(ctx: TideContext) -> None:
@@ -225,7 +287,7 @@ def phase_population(ctx: TideContext) -> None:
             )
     extra_cache: dict[int, int] = {}
     for _, isl in sorted(w.islands.items()):
-        if not isl.settled:
+        if not isl.settled or isl.owner is None:
             continue
         extra = 0
         if isl.owner is not None:
@@ -248,22 +310,66 @@ def phase_population(ctx: TideContext) -> None:
                 CRITICAL,
                 f"{isl.name}: STARVATION, pop {res.pop_before} -> {res.pop_after}",
             )
+        elif res.food_flow < 0:
+            stock = isl.storage.get("food", 0)
+            tides_left = stock // -res.food_flow
+            if tides_left <= 10:
+                ctx.log.add(
+                    isl.owner,
+                    CRITICAL,
+                    f"{isl.name}: eating more food than it produces; stores last about "
+                    f"{tides_left} more Tides",
+                )
 
 
 def phase_economy(ctx: TideContext) -> None:
-    ctx.ledgers = run_economy(ctx.world, ctx.balance, ctx.tide)
+    w, b = ctx.world, ctx.balance
+    ctx.ledgers = run_economy(w, b, ctx.tide)
     for iid, led in sorted(ctx.ledgers.items()):
         if led.unpaid:
-            isl = ctx.world.islands[iid]
+            isl = w.islands[iid]
             ctx.log.add(
                 isl.owner, CRITICAL, f"{isl.name}: could not pay {fmt(led.unpaid)} gold of upkeep"
             )
+    # Bank orders resolve after income and upkeep.
+    for pid, order in ctx.orders_for(11):
+        if not ctx.revalidate(pid, order):
+            continue
+        player = w.players[pid]
+        amount = fp(order["amount"])
+        if order["type"] == "deposit":
+            isl = w.islands[order["island"]]
+            got = bank.deposit(player, isl, amount, b)
+            ctx.log.add(pid, ECONOMY, f"Deposited {fmt(got)} gold from {isl.name} into the Bank")
+        elif order["type"] == "withdraw":
+            isl = w.islands[order["island"]]
+            got = bank.withdraw(player, isl, amount, b)
+            ctx.log.add(pid, ECONOMY, f"Withdrew {fmt(got)} gold from the Bank to {isl.name}")
+        else:
+            to = w.players[order["to"]]
+            got = bank.transfer(player, to, amount, b)
+            ctx.log.add(pid, ECONOMY, f"Sent {fmt(got)} gold to {to.name}")
+            ctx.log.add(to.id, ECONOMY, f"Received {fmt(got)} gold from {player.name}")
+    for pid, paid in sorted(bank.free_port_storage_fees(w, b).items()):
+        if paid:
+            ctx.log.add(pid, ECONOMY, f"Free Port storage rent: {fmt(paid)} gold")
+    for _, player in sorted(w.players.items()):
+        f = bank.storage_fee(player, b)
+        if f:
+            ctx.log.add(player.id, ECONOMY, f"Bank storage fee: {fmt(f)} gold")
 
 
 def phase_reports(ctx: TideContext) -> None:
     w, b = ctx.world, ctx.balance
     for _, player in sorted(w.players.items()):
         d = Dispatch(player.id, player.name, ctx.tide, events=ctx.log.for_player(player.id))
+        d.bank_gold = player.bank_gold
+        d.open_orders = sum(1 for o in w.market_orders.values() if o.player == player.id)
+        d.open_contracts = sum(
+            1
+            for c in w.contracts.values()
+            if player.id in (c.poster, c.hauler) and c.state in ("open", "accepted", "loaded")
+        )
         for isl in w.islands_of(player.id):
             pop = ctx.population.get(isl.id)
             prod = ctx.production.get(isl.id)
@@ -316,13 +422,25 @@ PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
 }
 
 
-def run_tide(world: World, balance: Balance) -> dict[int, Dispatch]:
-    """Advance the world by one Tide in place and return each player's Dispatch."""
+def run_tide(
+    world: World, balance: Balance, stats: dict[str, Any] | None = None
+) -> dict[int, Dispatch]:
+    """Advance the world by one Tide in place and return each player's Dispatch.
+
+    If ``stats`` is given, it is filled with world-level numbers for this Tide (used by
+    the simulation harness): market fills, fees, production and population results.
+    """
     ctx = TideContext(world=world, balance=balance, tide=world.tide + 1)
     for number, _name in PHASES:
         PHASE_FUNCS[number](ctx)
     world.tide = ctx.tide
     check_invariants(world)
+    if stats is not None:
+        stats["market"] = ctx.market_result
+        stats["production"] = ctx.production
+        stats["population"] = ctx.population
+        stats["ledgers"] = ctx.ledgers
+        stats["events"] = ctx.log.events
     return ctx.dispatches
 
 

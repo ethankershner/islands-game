@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any
 
 from tidewatch.balance import Balance, load_balance
-from tidewatch.bots.scripted import submit_bot_orders
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
 from tidewatch.model import World
@@ -53,13 +52,17 @@ def cmd_new_world(args: argparse.Namespace) -> int:
         print(f"a world already exists at {wdir}; use --force to replace it", file=sys.stderr)
         return 1
     balance = _balance(args)
-    world = generate_world(args.seed, balance, players=args.players)
+    seats = args.npcs if args.npcs is not None else int(balance.worldgen["spawn"]["default_seats"])
+    world = generate_world(args.seed, balance, players=args.players, npcs=seats)
     store.save_world(wdir, world)
     print(
         f"Created world at {wdir}: seed {world.seed}, {len(world.islands)} islands, "
-        f"{len(world.players)} players"
+        f"{len(world.players)} captains ({world.seats} NPC seats), "
+        f"{len(world.free_ports())} Free Ports"
     )
     for _, p in sorted(world.players.items()):
+        if p.kind == "npc":
+            continue
         home = world.islands[p.home_island] if p.home_island else None
         print(f"  player {p.id}: {p.name} ({p.kind}) on {home.name if home else '-'}")
     return 0
@@ -69,9 +72,7 @@ def cmd_advance(args: argparse.Namespace) -> int:
     wdir = Path(args.world)
     world, balance = _load(args)
     for _ in range(args.tides):
-        if args.bots:
-            submit_bot_orders(world, balance)
-        dispatches = store.advance(wdir, world, balance)
+        dispatches = store.advance(wdir, world, balance, bots=args.bots)
         if not args.quiet:
             crit = sum(1 for d in dispatches.values() for e in d.events if e.category == "critical")
             print(f"Tide {world.tide} resolved ({crit} critical items across all players)")
@@ -231,6 +232,18 @@ def cmd_clear_orders(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sim(args: argparse.Namespace) -> int:
+    from tidewatch.analysis.sim import run_sim, write_report
+
+    balance = _balance(args)
+    seats = args.npcs if args.npcs is not None else int(balance.worldgen["spawn"]["default_seats"])
+    res = run_sim(args.seed, balance, args.tides, npcs=seats, bots=args.bots)
+    out = Path(args.out) if args.out else Path(f"../playtests/sims/seed{args.seed}-t{args.tides}")
+    report = write_report(res, balance, out, args.seed, seats, args.bots)
+    print(f"Simulated {args.tides} Tides in {res.elapsed:.1f}s -> {report}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tidewatch", description="Tidewatch world runner")
     parser.add_argument("--world", default=str(DEFAULT_WORLD), help="world directory")
@@ -247,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("new-world", "generate a new world")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--players", type=int, default=3, help="number of scripted test players")
+    p.add_argument("--npcs", type=int, default=None, help="NPC Captain seats (default 40)")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_new_world)
 
@@ -274,6 +288,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file")
     p.add_argument("--dry-run", action="store_true", help="validate only")
     p.set_defaults(func=cmd_orders)
+
+    p = add("sim", "run a headless simulation and write a report")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--tides", type=int, default=200)
+    p.add_argument("--npcs", type=int, default=None, help="NPC Captain seats (default 40)")
+    p.add_argument("--bots", type=int, default=0, help="scripted test players")
+    p.add_argument("--out", default=None, help="output directory")
+    p.set_defaults(func=cmd_sim)
 
     p = add("clear-orders", "drop a player's pending orders")
     p.add_argument("player", type=int)

@@ -2,8 +2,9 @@
 
 Orders are plain JSON objects with a ``type``. They are validated when submitted and
 re-validated by the engine when they resolve, because the world may have changed.
+Amounts of goods and gold are given in whole or decimal units (e.g. ``12.5``).
 
-M1 order types::
+Order types::
 
     {"type": "build",        "island": 12, "building": "sawmill"}
     {"type": "upgrade",      "island": 12, "building_id": 34}
@@ -14,6 +15,15 @@ M1 order types::
     {"type": "move",   "fleet": 7, "to": [{"island": 15}, [3, -2]]}
     {"type": "load",   "fleet": 7, "goods": {"timber": 50}}
     {"type": "unload", "fleet": 7, "goods": {"timber": 50}}
+    {"type": "deposit",  "island": 12, "amount": 200}
+    {"type": "withdraw", "island": 12, "amount": 200}
+    {"type": "transfer", "to": 41, "amount": 100}
+    {"type": "post_order", "port": 3, "side": "sell", "resource": "iron", "qty": 50, "price": 16}
+    {"type": "cancel_order", "order": 88}
+    {"type": "post_freight", "origin": 3, "dest": 12, "goods": {"ore": 100},
+     "reward": 40, "deadline": 8}                       # optional "collateral"
+    {"type": "accept_freight", "contract": 90, "fleet": 7}
+    {"type": "cancel_freight", "contract": 90}
 """
 
 from __future__ import annotations
@@ -21,11 +31,13 @@ from __future__ import annotations
 from typing import Any
 
 from tidewatch.balance import Balance
-from tidewatch.fixed import fp
+from tidewatch.fixed import fp, mul
 from tidewatch.hexgrid import Hex
-from tidewatch.model import Fleet, World
+from tidewatch.model import Fleet, Island, World
 from tidewatch.rules import construction as con
-from tidewatch.rules.movement import can_dock, is_open_sea, plan_route
+from tidewatch.rules.buildings import has_building
+from tidewatch.rules.market import sellable_at
+from tidewatch.rules.movement import can_dock, is_open_sea, is_trading_port, plan_route
 
 ORDER_TYPES = (
     "build",
@@ -37,6 +49,14 @@ ORDER_TYPES = (
     "move",
     "load",
     "unload",
+    "deposit",
+    "withdraw",
+    "transfer",
+    "post_order",
+    "cancel_order",
+    "post_freight",
+    "accept_freight",
+    "cancel_freight",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -44,13 +64,23 @@ ORDER_PHASE = {
     "move": 3,
     "load": 7,
     "unload": 7,
+    "post_freight": 7,
+    "accept_freight": 7,
+    "cancel_freight": 7,
+    "post_order": 7,
+    "cancel_order": 7,
     "set_priorities": 8,
     "build": 9,
     "upgrade": 9,
     "demolish": 9,
     "upgrade_hall": 9,
     "build_ship": 9,
+    "deposit": 11,
+    "withdraw": 11,
+    "transfer": 11,
 }
+
+ISLAND_ORDERS = ("build", "upgrade", "demolish", "upgrade_hall", "build_ship", "set_priorities")
 
 
 class OrderError(ValueError):
@@ -69,6 +99,21 @@ def _str(order: dict[str, Any], key: str) -> str:
     if not isinstance(v, str) or not v:
         raise OrderError(f"'{key}' must be a non-empty string")
     return v
+
+
+def _amount(order: dict[str, Any], key: str) -> int:
+    v = order.get(key)
+    if isinstance(v, bool) or not isinstance(v, int | float) or v <= 0:
+        raise OrderError(f"'{key}' must be a positive number")
+    return fp(v)
+
+
+def _island(world: World, order: dict[str, Any], key: str) -> Island:
+    iid = _int(order, key)
+    isl = world.islands.get(iid)
+    if isl is None:
+        raise OrderError(f"no such island {iid}")
+    return isl
 
 
 def parse_waypoints(world: World, raw: Any) -> list[Hex]:
@@ -113,6 +158,26 @@ def _own_fleet(world: World, pid: int, order: dict[str, Any]) -> Fleet:
     return fleet
 
 
+def is_storage_port(island: Island, pid: int) -> bool:
+    """Can this player keep goods here? Own island with a Harbor, or any trading port."""
+    if island.owner == pid:
+        return island.settled and has_building(island, "harbor")
+    return is_trading_port(island)
+
+
+def market_port_ok(island: Island) -> bool:
+    """Can Exchange orders be posted at this port?"""
+    return is_trading_port(island)
+
+
+def cargo_capacity(fleet: Fleet, balance: Balance) -> int:
+    return sum(fp(balance.ships[s.cls].cargo) for s in fleet.ships.values())
+
+
+def bank_fee(amount: int, balance: Balance, kind: str) -> int:
+    return mul(amount, balance.m("bank", f"{kind}_fee"))
+
+
 def validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -> list[str]:
     """Return a list of problems with the order (empty list = valid right now)."""
     try:
@@ -127,40 +192,153 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
     otype = order.get("type")
     if otype not in ORDER_TYPES:
         raise OrderError(f"unknown order type {otype!r}; expected one of {', '.join(ORDER_TYPES)}")
-    if pid not in world.players:
+    player = world.players.get(pid)
+    if player is None:
         raise OrderError(f"no such player {pid}")
 
-    if otype in ("build", "upgrade", "demolish", "upgrade_hall", "build_ship", "set_priorities"):
-        island = world.islands.get(_int(order, "island"))
+    if otype in ISLAND_ORDERS:
+        return _validate_island_order(world, balance, pid, order, otype)
+    if otype in ("move", "load", "unload"):
+        return _validate_fleet_order(world, balance, pid, order, otype)
+
+    if otype in ("deposit", "withdraw"):
+        island = _island(world, order, "island")
         errors = con.check_owned_settled(island, pid)
         if errors:
             return errors
-        assert island is not None
-        if otype == "build":
-            return con.check_build(island, _str(order, "building"), balance)
-        if otype == "upgrade":
-            return con.check_upgrade(island, _int(order, "building_id"), balance)
-        if otype == "demolish":
-            return con.check_demolish(island, _int(order, "building_id"), balance)
-        if otype == "upgrade_hall":
-            return con.check_hall_upgrade(island, balance)
-        if otype == "build_ship":
-            name = order.get("name")
-            if name is not None and not isinstance(name, str):
-                raise OrderError("'name' must be a string")
-            return con.check_ship(island, _str(order, "class"), balance)
-        # set_priorities
-        prio = order.get("order")
-        cats = set(balance.default_worker_priority)
-        if not isinstance(prio, list) or not all(isinstance(c, str) for c in prio):
-            raise OrderError("'order' must be a list of category names")
-        bad = [c for c in prio if c not in cats]
-        if bad:
-            return [f"unknown categories {bad}; use {sorted(cats)}"]
-        if len(set(prio)) != len(prio):
-            return ["categories must not repeat"]
+        if not has_building(island, "counting_house"):
+            return [f"{island.name} needs a Counting House to reach the Bank"]
+        amount = _amount(order, "amount")
+        if otype == "deposit" and island.treasury < amount:
+            return [f"{island.name} has only {island.treasury / 1000:.1f} gold in its treasury"]
+        if otype == "withdraw" and player.bank_gold < amount + bank_fee(
+            amount, balance, "withdraw"
+        ):
+            return ["not enough gold in the Bank (including the 1% fee)"]
         return []
 
+    if otype == "transfer":
+        to = _int(order, "to")
+        if to not in world.players or to == pid:
+            return [f"cannot transfer to player {to}"]
+        amount = _amount(order, "amount")
+        if player.bank_gold < amount + bank_fee(amount, balance, "transfer"):
+            return ["not enough gold in the Bank (including the 0.5% fee)"]
+        return []
+
+    if otype == "post_order":
+        port = _island(world, order, "port")
+        if not market_port_ok(port):
+            return [f"{port.name} has no Exchange (needs a Free Port, or a Harbor and Market)"]
+        side = _str(order, "side")
+        if side not in ("buy", "sell"):
+            return ["'side' must be 'buy' or 'sell'"]
+        res = _str(order, "resource")
+        if res not in balance.resources:
+            return [f"unknown resource '{res}'"]
+        qty = _amount(order, "qty")
+        price = _amount(order, "price")
+        if side == "sell":
+            have = sellable_at(world, port, pid, res)
+            if have < qty:
+                return [f"you have only {have / 1000:.1f} {res} at {port.name}"]
+        elif player.bank_gold < mul(qty, price):
+            return ["not enough gold in the Bank to cover the order"]
+        return []
+
+    if otype == "cancel_order":
+        o = world.market_orders.get(_int(order, "order"))
+        if o is None or o.player != pid:
+            return ["no such order of yours"]
+        return []
+
+    if otype == "post_freight":
+        origin = _island(world, order, "origin")
+        dest = _island(world, order, "dest")
+        if origin.id == dest.id:
+            return ["origin and destination must differ"]
+        errors = []
+        for isl in (origin, dest):
+            if not is_storage_port(isl, pid):
+                errors.append(f"you cannot keep goods at {isl.name}")
+        if errors:
+            return errors
+        goods = parse_goods(balance, order.get("goods"))
+        store = world.storage_at(origin, pid)
+        for res, amt in goods.items():
+            if store.get(res, 0) < amt:
+                errors.append(f"not enough {res} at {origin.name}")
+        reward = _amount(order, "reward")
+        if player.bank_gold < reward:
+            errors.append("not enough gold in the Bank for the reward")
+        deadline = _int(order, "deadline")
+        if not 1 <= deadline <= int(balance.market["freight"]["max_deadline"]):
+            errors.append("deadline must be between 1 and the maximum number of Tides")
+        if "collateral" in order and order["collateral"] is not None:
+            c = order["collateral"]
+            if isinstance(c, bool) or not isinstance(c, int | float) or c < 0:
+                errors.append("'collateral' must be zero or a positive number")
+        return errors
+
+    if otype == "accept_freight":
+        c = world.contracts.get(_int(order, "contract"))
+        if c is None or c.state != "open":
+            return ["that contract is not open"]
+        if c.poster == pid:
+            return ["you cannot haul your own contract"]
+        fleet = _own_fleet(world, pid, order)
+        if player.bank_gold < c.collateral:
+            return ["not enough gold in the Bank for the collateral"]
+        if cargo_capacity(fleet, balance) - fleet.cargo_used() < sum(c.goods.values()):
+            return [f"{fleet.name} does not have room for the cargo"]
+        return []
+
+    # cancel_freight
+    c = world.contracts.get(_int(order, "contract"))
+    if c is None or c.poster != pid:
+        return ["no such contract of yours"]
+    if c.state != "open":
+        return ["only contracts nobody has accepted can be cancelled"]
+    return []
+
+
+def _validate_island_order(
+    world: World, balance: Balance, pid: int, order: dict[str, Any], otype: str
+) -> list[str]:
+    island = world.islands.get(_int(order, "island"))
+    errors = con.check_owned_settled(island, pid)
+    if errors:
+        return errors
+    assert island is not None
+    if otype == "build":
+        return con.check_build(island, _str(order, "building"), balance)
+    if otype == "upgrade":
+        return con.check_upgrade(island, _int(order, "building_id"), balance)
+    if otype == "demolish":
+        return con.check_demolish(island, _int(order, "building_id"), balance)
+    if otype == "upgrade_hall":
+        return con.check_hall_upgrade(island, balance)
+    if otype == "build_ship":
+        name = order.get("name")
+        if name is not None and not isinstance(name, str):
+            raise OrderError("'name' must be a string")
+        return con.check_ship(island, _str(order, "class"), balance)
+    # set_priorities
+    prio = order.get("order")
+    cats = set(balance.default_worker_priority)
+    if not isinstance(prio, list) or not all(isinstance(c, str) for c in prio):
+        raise OrderError("'order' must be a list of category names")
+    bad = [c for c in prio if c not in cats]
+    if bad:
+        return [f"unknown categories {bad}; use {sorted(cats)}"]
+    if len(set(prio)) != len(prio):
+        return ["categories must not repeat"]
+    return []
+
+
+def _validate_fleet_order(
+    world: World, balance: Balance, pid: int, order: dict[str, Any], otype: str
+) -> list[str]:
     fleet = _own_fleet(world, pid, order)
     if otype == "move":
         waypoints = parse_waypoints(world, order.get("to"))
@@ -170,7 +348,7 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
             if isl is not None:
                 if not can_dock(world, pid, isl):
                     errors.append(
-                        f"cannot dock at {isl.name}: you need your own island with a Harbor"
+                        f"cannot dock at {isl.name}: it needs a Harbor (or be a Free Port)"
                     )
             elif not is_open_sea(world, wp):
                 errors.append(f"{list(wp)} is outside the charted sea (the Storm)")
@@ -183,29 +361,39 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
     # load / unload
     parse_goods(balance, order.get("goods"))
     if fleet.docked_island is None:
-        return ["the fleet must be docked at one of your islands"]
+        return ["the fleet must be docked at a port"]
     island = world.islands[fleet.docked_island]
-    if island.owner != pid:
-        return ["the fleet must be docked at one of your islands"]
+    if not is_storage_port(island, pid):
+        return [f"you cannot keep goods at {island.name}"]
     return []
+
+
+_KEEP = {
+    "build": ("island", "building"),
+    "upgrade": ("island", "building_id"),
+    "demolish": ("island", "building_id"),
+    "upgrade_hall": ("island",),
+    "build_ship": ("island", "class", "name"),
+    "set_priorities": ("island", "order"),
+    "move": ("fleet", "to"),
+    "load": ("fleet", "goods"),
+    "unload": ("fleet", "goods"),
+    "deposit": ("island", "amount"),
+    "withdraw": ("island", "amount"),
+    "transfer": ("to", "amount"),
+    "post_order": ("port", "side", "resource", "qty", "price"),
+    "cancel_order": ("order",),
+    "post_freight": ("origin", "dest", "goods", "reward", "collateral", "deadline"),
+    "accept_freight": ("contract", "fleet"),
+    "cancel_freight": ("contract",),
+}
 
 
 def normalize(world: World, balance: Balance, order: dict[str, Any]) -> dict[str, Any]:
     """Return a canonical copy of a valid order (stable keys, no extras)."""
     otype = order["type"]
-    keep = {
-        "build": ("island", "building"),
-        "upgrade": ("island", "building_id"),
-        "demolish": ("island", "building_id"),
-        "upgrade_hall": ("island",),
-        "build_ship": ("island", "class", "name"),
-        "set_priorities": ("island", "order"),
-        "move": ("fleet", "to"),
-        "load": ("fleet", "goods"),
-        "unload": ("fleet", "goods"),
-    }[otype]
     out: dict[str, Any] = {"type": otype}
-    for k in keep:
+    for k in _KEEP[otype]:
         if k in order and order[k] is not None:
             out[k] = order[k]
     return out

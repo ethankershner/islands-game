@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from tidewatch.balance import Balance
-from tidewatch.fixed import mul
-from tidewatch.model import Building, Fleet, Island, Project, Ship, World
+from tidewatch.model import Building, Fleet, Island, Player, Project, Ship, World
 from tidewatch.rules.buildings import (
     add_goods,
     can_pay,
@@ -182,7 +181,9 @@ def project_time(p: Project, island: Island, balance: Balance) -> int:
 # --- advancing -----------------------------------------------------------------
 
 
-def _start_if_possible(p: Project, island: Island, balance: Balance, log: EventLog) -> bool:
+def _start_if_possible(
+    p: Project, island: Island, balance: Balance, log: EventLog, bank: Player | None = None
+) -> bool:
     if p.started:
         return True
     # Re-check prerequisites that may have changed since queueing.
@@ -196,7 +197,7 @@ def _start_if_possible(p: Project, island: Island, balance: Balance, log: EventL
     if p.kind in ("upgrade", "demolish") and p.building_id not in island.buildings:
         return False
     cost = project_cost(p, island, balance)
-    missing = can_pay(island, cost)
+    missing = can_pay(island, cost, bank)
     if missing:
         log.add(
             island.owner,
@@ -206,7 +207,7 @@ def _start_if_possible(p: Project, island: Island, balance: Balance, log: EventL
             missing=missing,
         )
         return False
-    pay(island, cost)
+    pay(island, cost, bank)
     p.started = True
     p.remaining = project_time(p, island, balance)
     log.add(
@@ -264,12 +265,20 @@ def _complete_building_project(p: Project, island: Island, balance: Balance, log
         log.add(island.owner, RESULTS, f"{island.name}: Governor's Hall upgraded to L{p.level}")
 
 
-def advance_build_queue(island: Island, balance: Balance, log: EventLog) -> None:
+def advance_build_queue(
+    island: Island, balance: Balance, log: EventLog, bank: Player | None = None
+) -> None:
     """One project at a time: start the head of the queue if needed, then progress it."""
+    # Drop projects whose building no longer exists (e.g. demolished meanwhile).
+    island.build_queue = [
+        p
+        for p in island.build_queue
+        if not (p.kind in ("upgrade", "demolish") and p.building_id not in island.buildings)
+    ]
     if not island.build_queue:
         return
     head = island.build_queue[0]
-    if not _start_if_possible(head, island, balance, log):
+    if not _start_if_possible(head, island, balance, log, bank):
         return
     head.remaining -= 1
     if head.remaining <= 0:
@@ -277,7 +286,9 @@ def advance_build_queue(island: Island, balance: Balance, log: EventLog) -> None
         _complete_building_project(head, island, balance, log)
 
 
-def advance_ship_queue(world: World, island: Island, balance: Balance, log: EventLog) -> None:
+def advance_ship_queue(
+    world: World, island: Island, balance: Balance, log: EventLog, bank: Player | None = None
+) -> None:
     """Up to one ship per Shipyard is under construction at once."""
     yards = shipyard_count(island)
     if yards == 0 or not island.ship_queue:
@@ -285,7 +296,7 @@ def advance_ship_queue(world: World, island: Island, balance: Balance, log: Even
     active = island.ship_queue[:yards]
     finished: list[Project] = []
     for p in active:
-        if not _start_if_possible(p, island, balance, log):
+        if not _start_if_possible(p, island, balance, log, bank):
             continue
         p.remaining -= 1
         if p.remaining <= 0:
@@ -320,12 +331,3 @@ def launch_ship(
         note = "" if crew == sdef.crew else f" (undermanned: {crew}/{sdef.crew} crew)"
         log.add(island.owner, RESULTS, f"{island.name}: launched {ship_name}{note}", fleet=fleet.id)
     return fleet
-
-
-def preview_cost(p: Project, island: Island, balance: Balance) -> dict[str, int]:
-    """Cost of a project, for previews (no state change)."""
-    return project_cost(p, island, balance)
-
-
-def scaled(cost: dict[str, int], factor: int) -> dict[str, int]:
-    return {k: mul(v, factor) for k, v in cost.items()}

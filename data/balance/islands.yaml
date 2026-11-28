@@ -15,8 +15,9 @@ storage:
 
 governors_hall:
   upgrades:
-    2: {cost: {planks: 100, stone: 150, tools: 20, gold: 500}, build_time: 6, governance_bonus: 2}
-    3: {cost: {planks: 200, stone: 300, tools: 60, gold: 1500}, build_time: 10, governance_bonus: 4}
+    # slot_bonus: extra building slots granted at this level (cumulative across levels)
+    2: {cost: {planks: 100, stone: 150, tools: 20, gold: 500}, build_time: 6, governance_bonus: 2, slot_bonus: 1}
+    3: {cost: {planks: 200, stone: 300, tools: 60, gold: 1500}, build_time: 10, governance_bonus: 4, slot_bonus: 1}
 
 governance:
   base_capacity: 3

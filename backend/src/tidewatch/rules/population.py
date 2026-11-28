@@ -134,7 +134,13 @@ def update_population(
         and island.pop < cap
         and not unrest
         and demand > 0
-        and flow >= mul(demand, fp(p["growth_surplus_threshold"]))
+        and (
+            flow >= mul(demand, fp(p["growth_surplus_threshold"]))
+            # Stockpiled food also supports growth, as long as stores aren't shrinking.
+            or (
+                flow >= 0 and island.storage.get("food", 0) >= demand * int(p["growth_stock_tides"])
+            )
+        )
     ):
         rate = fp(p["growth_rate"]) + (fp(p["spice_growth_bonus"]) if spice_ok else 0)
         grew = max(int(p["growth_min"]), scale_int(island.pop, rate))

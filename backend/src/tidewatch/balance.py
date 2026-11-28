@@ -18,7 +18,17 @@ from tidewatch.fixed import fp
 
 GOLD = "gold"
 
-_FILES = ("resources", "islands", "buildings", "ships", "population", "worldgen", "start")
+_FILES = (
+    "resources",
+    "islands",
+    "buildings",
+    "ships",
+    "population",
+    "worldgen",
+    "start",
+    "market",
+    "npc",
+)
 
 
 def default_balance_dir() -> Path:
@@ -92,6 +102,7 @@ class HallUpgradeDef:
     cost: dict[str, int]
     build_time: int
     governance_bonus: int
+    slot_bonus: int = 0
 
 
 @dataclass(frozen=True)
@@ -142,6 +153,12 @@ class Balance:
     population: dict[str, Any]
     worldgen: dict[str, Any]
     start: dict[str, Any]
+    market: dict[str, Any]
+    npc: dict[str, Any]
+
+    def m(self, section: str, key: str) -> int:
+        """A market.yaml value as fixed-point."""
+        return fp(self.market[section][key])
 
     @property
     def resources(self) -> tuple[str, ...]:
@@ -176,7 +193,12 @@ def load_balance(directory: Path | str | None = None) -> Balance:
         for k, v in isl["sizes"].items()
     }
     hall_upgrades = {
-        int(k): HallUpgradeDef(_fp_map(v["cost"]), int(v["build_time"]), int(v["governance_bonus"]))
+        int(k): HallUpgradeDef(
+            _fp_map(v["cost"]),
+            int(v["build_time"]),
+            int(v["governance_bonus"]),
+            int(v.get("slot_bonus", 0)),
+        )
         for k, v in isl["governors_hall"]["upgrades"].items()
     }
     upgrade_levels = {
@@ -267,4 +289,6 @@ def load_balance(directory: Path | str | None = None) -> Balance:
         population=data["population"],
         worldgen=data["worldgen"],
         start=data["start"],
+        market=data["market"],
+        npc=data["npc"],
     )

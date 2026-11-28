@@ -113,31 +113,64 @@ def _ensure_all_resources(world: World, seed: int, cfg: dict[str, Any]) -> None:
             rng.choice(hosts).deposits[res] = _fp_range(rng, cfg["richness_range"])
 
 
-def _choose_spawns(world: World, seed: int, cfg: dict[str, Any], needed: int) -> None:
+def _spread(candidates: list[Island], n: int, avoid: list[Island] | None = None) -> list[Island]:
+    """Farthest-point selection: pick n islands spread across the map."""
+    chosen: list[Island] = []
+    anchors = list(avoid or [])
+    pool = list(candidates)
+    while pool and len(chosen) < n:
+        refs = anchors + chosen
+        if refs:
+            best = max(pool, key=lambda i: (min(distance(i.hex, c.hex) for c in refs), -i.id))
+        else:
+            best = max(pool, key=lambda i: (distance(i.hex, (0, 0)), -i.id))
+        chosen.append(best)
+        pool.remove(best)
+    return chosen
+
+
+def _choose_free_ports(world: World, cfg: dict[str, Any]) -> list[Island]:
+    fp_cfg = cfg["free_ports"]
+    count = max(1, len(world.islands) // int(fp_cfg["islands_per_port"]))
+    big = [i for _, i in sorted(world.islands.items()) if i.size in ("medium", "large")]
+    ports = _spread(big, count)
+    for isl in ports:
+        isl.npc_type = "free_port"
+        isl.settled = True
+        isl.hall_level = 1
+        isl.name = f"{fp_cfg['name_prefix']} {isl.name}"
+    return ports
+
+
+def _choose_spawns(
+    world: World, seed: int, cfg: dict[str, Any], needed: int, ports: list[Island]
+) -> None:
     spawn_cfg = cfg["spawn"]
     rng = Rng(seed, "worldgen", "spawns")
-    small = [i for _, i in sorted(world.islands.items()) if i.size == spawn_cfg["size"]]
-    if len(small) < needed:
-        # Promote islets to small islands if there are not enough.
-        for _, isl in sorted(world.islands.items()):
-            if len(small) >= needed:
-                break
-            if isl.size == "islet":
-                isl.size = str(spawn_cfg["size"])
-                small.append(isl)
-    # Farthest-point selection spreads spawns across the map.
-    chosen: list[Island] = []
-    if small:
-        chosen.append(max(small, key=lambda i: (distance(i.hex, (0, 0)), -i.id)))
-    while len(chosen) < min(needed, len(small)):
-        rest = [i for i in small if i not in chosen]
-        best = max(rest, key=lambda i: (min(distance(i.hex, c.hex) for c in chosen), -i.id))
-        chosen.append(best)
+    max_port_dist = int(spawn_cfg["max_free_port_distance"])
+    order = {"islet": 0, "small": 1, "medium": 2, "large": 3}
+    target_size = str(spawn_cfg["size"])
+
+    def near_port(i: Island) -> bool:
+        return any(distance(i.hex, p.hex) <= max_port_dist for p in ports)
+
+    eligible = [
+        i
+        for _, i in sorted(world.islands.items())
+        if i.npc_type is None and order[i.size] <= order[target_size] and i.size != "islet"
+    ]
+    near = [i for i in eligible if near_port(i)]
+    # Spread spawns out, keeping them apart from Free Ports themselves.
+    chosen = _spread(near, needed, avoid=ports)
+    if len(chosen) < needed:
+        rest = [i for i in eligible if i not in chosen]
+        chosen += _spread(rest, needed - len(chosen), avoid=ports + chosen)
 
     min_fert, min_fish = fp(spawn_cfg["min_fertility"]), fp(spawn_cfg["min_fishing"])
     ship_set = set(cfg["shipbuilding_set"])
     for isl in chosen:
         isl.spawn = True
+        isl.size = target_size
         if isl.fertility < min_fert:
             isl.fertility = rng.fp_between(min_fert, fp(1.2)) // 50 * 50
         if isl.fishing < min_fish:
@@ -151,8 +184,16 @@ def _choose_spawns(world: World, seed: int, cfg: dict[str, Any], needed: int) ->
 
 
 def generate_world(
-    seed: int, balance: Balance, players: int = 0, player_names: list[str] | None = None
+    seed: int,
+    balance: Balance,
+    players: int = 0,
+    player_names: list[str] | None = None,
+    npcs: int = 0,
 ) -> World:
+    """Generate a world with ``npcs`` NPC Captains (seats) and ``players`` test players.
+
+    A further ``spawn.open_spawn_islands`` spawn islands are left free for humans.
+    """
     cfg = balance.worldgen
     radius = int(cfg["radius"])
     world = World(seed=seed, radius=radius, balance_version=balance.version)
@@ -183,15 +224,25 @@ def generate_world(
         )
         world.islands[isl.id] = isl
 
-    needed = max(int(cfg["spawn"]["min_spawn_islands"]), players)
-    _choose_spawns(world, seed, cfg, needed)
+    ports = _choose_free_ports(world, cfg)
+    needed = npcs + players + int(cfg["spawn"]["open_spawn_islands"])
+    _choose_spawns(world, seed, cfg, needed, ports)
     _ensure_all_resources(world, seed, cfg)
 
     spawns = [i for _, i in sorted(world.islands.items()) if i.spawn]
-    if players > len(spawns):
-        raise ValueError(f"only {len(spawns)} spawn islands available for {players} players")
+    if players + npcs > len(spawns):
+        raise ValueError(
+            f"only {len(spawns)} spawn islands available for {players + npcs} captains"
+        )
+    # Spread the captains: interleave spawn islands so NPCs and players mix.
+    rng = Rng(seed, "worldgen", "seating")
+    rng.shuffle(spawns)
     for n in range(players):
         name = player_names[n] if player_names and n < len(player_names) else f"Captain {n + 1}"
         player = add_player(world, name, kind="test")
         settle_home(world, player, spawns[n], balance)
+    if npcs:
+        from tidewatch.npc.seating import seat_npcs
+
+        seat_npcs(world, balance, spawns[players : players + npcs], seed)
     return world

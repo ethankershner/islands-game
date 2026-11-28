@@ -94,7 +94,7 @@ The **Governor's Hall** exists on every settled island and uses no slot. Its lev
 | **Workshop** | ✓ | 6 | 30 Planks, 30 Stone, 10 Iron, 150g | 3 | 1 batch/Tide |
 | **Armory** | ✓ | 6 | 30 Planks, 40 Stone, 20 Iron, 150g | 3 | 1 batch/Tide |
 | **Foundry** | ✓ | 10 | 40 Planks, 80 Stone, 40 Iron, 250g | 4 | 1 batch/Tide |
-| **Harbor** | ✓ | 4 | 40 Timber, 30 Stone, 80g | 2 | Docks 4 ships, lets the island trade and load/unload. **Needed for any shipping.** |
+| **Harbor** | ✓ | 4 | 40 Timber, 30 Stone, 80g | 2 | Docks 4 ships, lets the island trade and load/unload. **Needed for any shipping.** Any peaceful fleet may dock at an island with a Harbor, but visitors can only store goods and trade where there is also a Market (a *trading port*). |
 | **Shipyard** | ✓ | 12 | 60 Planks, 40 Stone, 10 Tools, 200g | 4 | Builds ships (one at a time). Repairs. Needs a Harbor. |
 | **Warehouse** | ✓ | 2 | 30 Planks, 30 Stone, 60g | 2 | +1,000 storage per resource. Goods in a Warehouse are 50% protected from raid loot. |
 | **Market** | ✓ | 4 | 30 Planks, 20 Stone, 100g | 2 | +50% commerce gold on this island. Lets the island host Exchange orders. |
@@ -117,8 +117,8 @@ Housing upgrades: L2 gives +80 housing and L3 gives +140. Fort: L2 has 25 guns, 
 
 | Level | Cost | Build time | Governance capacity* |
 |-------|------|-----------|---------------------|
-| L2 | 100 Planks, 150 Stone, 20 Tools, 500g | 6 Tides | +2 |
-| L3 | 200 Planks, 300 Stone, 60 Tools, 1500g | 10 Tides | +4 |
+| L2 | 100 Planks, 150 Stone, 20 Tools, 500g | 6 Tides | +2, and **+1 building slot** |
+| L3 | 200 Planks, 300 Stone, 60 Tools, 1500g | 10 Tides | +4, and **+1 more building slot** |
 
 \* See Overextension (4.6).
 
@@ -138,7 +138,7 @@ Demolishing takes 1 Tide and refunds 25% of the materials. It frees the slot.
 ## 4.4 Gold
 
 ### Sources
-- **Commerce:** each pop produces **1 gold per Tide** (×1.5 with a Market on that island).
+- **Commerce:** each pop produces **0.6 gold per Tide** (×1.5 with a Market on that island). This was tuned down from 1 after NPC simulations showed gold piling up, see `data/balance/CHANGELOG.md`.
 - **Selling goods** on the Exchange or to the Mainland Company.
 - **Freight contract payments.**
 - **Plunder.**
@@ -165,7 +165,7 @@ The Tidewater Bank is a neutral NPC institution. It cannot be attacked and is pr
 | **Withdraw** | To an island treasury with a Counting House. Processed at the next Tide. Fee 1%. |
 | **Transfer** | Player ↔ player or player ↔ faction. Processed at the next Tide. Fee 0.5%. |
 | **Safety** | Bank balances cannot be raided, seized or stolen. |
-| **Storage fee** | 0.2% per Tide on balances above 10,000 gold. This is an anti-hoarding sink. |
+| **Storage fee** | 0.5% per Tide on balances above 5,000 gold. This is an anti-hoarding sink (tuned from 0.2% above 10,000). |
 | **Faction treasuries** | Always held at the Bank. |
 | **Loans** (post-MVP) | Collateralized by islands. Default means the Bank auctions the island's contents. |
 

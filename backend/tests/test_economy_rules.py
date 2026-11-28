@@ -133,10 +133,11 @@ def test_commerce_and_upkeep(world: World, balance: Balance) -> None:
     home = home_of(world, pid)
     before = home.treasury
     led = run_economy(world, balance, tide=1)[home.id]
-    assert led.commerce == fp(40)
+    commerce = 40 * fp(balance.population["commerce_per_pop"])
+    assert led.commerce == commerce
     assert led.building_upkeep == fp(5)  # five L1 buildings
     assert led.ship_upkeep == fp(6)  # sloop 2 + merchantman 4
-    assert home.treasury == before + fp(40) - fp(11)
+    assert home.treasury == before + commerce - fp(11)
 
 
 def test_unpaid_upkeep_flags_island(world: World, balance: Balance) -> None:

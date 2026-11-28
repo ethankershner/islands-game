@@ -1,0 +1,29 @@
+# NPC Captains. See docs/10-npcs-and-threats.md 10.0.
+# M2 has Traders and Builders; the other archetypes arrive with the systems they need.
+archetype_weights:
+  trader: 4
+  builder: 6
+
+traits: [aggression, greed, loyalty, honesty]   # each 0.0-1.0, drawn uniformly
+
+vigor:
+  floor: 0.15
+  no_colonies_below: 0.5
+
+planner:
+  food_reserve_tides: 6          # keep this many Tides of food at home
+  goods_reserve: 60              # keep this much of each construction good at home
+  sell_surplus_fraction: 0.5     # sell goods above this fraction of storage capacity
+  min_trip_cargo: 30             # don't sail to market with less than this to sell or buy
+  buy_price_mult: 1.5            # highest price an NPC pays, x base value (Company price)
+  sell_price_mult: 0.9           # NPC asks this x base value at a Free Port (Company buys at 0.6)
+  sell_floor_mult: 0.6           # never sell below this
+  bank_keep_treasury: 400        # deposit treasury gold above this (needs a Counting House)
+  trader_arbitrage_min_margin: 0.15
+  freight_min_reward_per_unit: 0.3
+
+names:
+  first: [Ada, Bram, Cato, Dara, Edda, Finn, Gwen, Hale, Ines, Jory, Kesh, Lark, Mira, Nils,
+          Odile, Piet, Quill, Rhea, Sabe, Tam, Una, Vos, Wynn, Yara, Zeb, Orla, Bastian, Corin]
+  last: [Ashby, Brack, Cray, Dunmore, Ellery, Fane, Gorse, Holt, Ives, Jessop, Kell, Lowry,
+         Marsh, Nye, Orme, Pell, Quarles, Rook, Strand, Thorne, Vane, Wick]

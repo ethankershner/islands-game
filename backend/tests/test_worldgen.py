@@ -38,9 +38,9 @@ def test_spawn_islands_meet_requirements(world: World, balance: Balance) -> None
     homes = [i for i in world.islands.values() if i.is_home]
     assert len(homes) == 3
     spawnable = homes + [i for i in world.islands.values() if i.spawn]
-    assert len(spawnable) >= int(balance.worldgen["spawn"]["min_spawn_islands"])
+    assert len(spawnable) >= int(balance.worldgen["spawn"]["open_spawn_islands"]) + 3
     for isl in spawnable:
-        assert isl.size == "small"
+        assert isl.size == "medium"
         assert isl.fertility >= fp(0.8)
         assert isl.fishing >= fp(0.8)
         assert "timber" in isl.deposits or "stone" in isl.deposits
