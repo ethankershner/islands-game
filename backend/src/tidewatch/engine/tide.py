@@ -16,7 +16,7 @@ from tidewatch.fixed import fmt, fp, mul
 from tidewatch.hexgrid import distance
 from tidewatch.model import World
 from tidewatch.rng import Rng
-from tidewatch.rules import bank, combat, diplomacy, freight, market, raids
+from tidewatch.rules import bank, combat, conquest, diplomacy, freight, market, raids
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
@@ -138,7 +138,7 @@ def _apply_fleet_order(ctx: TideContext, pid: int, order: dict[str, Any]) -> Non
         fleet.mission = None
         fleet.path = []
         ctx.log.add(pid, ORDERS, f"{fleet.name}: mission cancelled")
-    elif otype in ("raid", "occupy", "blockade"):
+    elif otype in ("raid", "occupy", "blockade", "colonize"):
         isl = w.islands[order["island"]]
         fleet.mission = {"type": otype, "island": isl.id, "since": ctx.tide}
         fleet.path = []
@@ -162,6 +162,13 @@ def _steer_missions(ctx: TideContext) -> None:
     for _, fleet in sorted(w.fleets.items()):
         m = fleet.mission
         if not m or fleet.battle is not None:
+            continue
+        if m["type"] == "colonize":
+            isl = w.islands.get(int(m["island"]))
+            if isl is not None and fleet.hex != isl.hex and not fleet.path:
+                route = plan_route(w, fleet, [isl.hex])
+                if route is not None:
+                    fleet.path = route
             continue
         if m["type"] in ("raid", "occupy", "blockade"):
             isl = w.islands.get(int(m["island"]))
@@ -355,7 +362,10 @@ def phase_island_actions(ctx: TideContext) -> None:
             fleet.mission = None
             continue
         ctx.raids.append(raids.resolve_raid(w, b, fleet, isl, ctx.tide, ctx.log))
+    conquest.process_occupations(w, b, ctx.tide, ctx.log)
+    conquest.process_colonies(w, b, ctx.tide, ctx.log)
     ctx.blockaded = raids.update_blockades(w, b, ctx.tide, ctx.log)
+    conquest.check_eliminations(w, b, ctx.tide, ctx.log)
 
 
 def _load_unload(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
@@ -408,7 +418,11 @@ def phase_cargo(ctx: TideContext) -> None:
             fleet = w.fleets[order["fleet"]]
             isl = w.islands[fleet.docked_island]  # type: ignore[index]
             n = int(order["count"])
-            if otype == "embark":
+            if otype == "embark" and order.get("unit") == "colonists":
+                isl.pop -= n
+                fleet.colonists += n
+                ctx.log.add(pid, ORDERS, f"{fleet.name}: {n} colonists aboard")
+            elif otype == "embark":
                 isl.marines -= n
                 fleet.marines += n
             else:
@@ -663,6 +677,14 @@ def phase_reports(ctx: TideContext) -> None:
         ctx.dispatches[player.id] = d
 
 
+def phase_storm(ctx: TideContext) -> None:
+    """Storm Turning arrives later; for now: respawns of eliminated captains."""
+    for pid, order in ctx.orders_for(13):
+        if not ctx.revalidate(pid, order):
+            continue
+        conquest.respawn(ctx.world, ctx.balance, pid, ctx.tide, ctx.log)
+
+
 def _noop(ctx: TideContext) -> None:
     return None
 
@@ -681,7 +703,7 @@ PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
     10: phase_population,
     11: phase_economy,
     12: _noop,
-    13: _noop,
+    13: phase_storm,
     14: phase_reports,
 }
 

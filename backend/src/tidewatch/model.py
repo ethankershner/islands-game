@@ -231,6 +231,7 @@ class Fleet:
     battle: int | None = None  # ongoing battle id (the fleet cannot move)
     surrender_cargo: bool = False  # give up half the cargo instead of fighting
     marines: int = 0
+    colonists: int = 0  # settlers aboard a Settler's Barque
 
     @property
     def hex(self) -> Hex:
@@ -260,6 +261,7 @@ class Fleet:
             "battle": self.battle,
             "surrender_cargo": self.surrender_cargo,
             "marines": self.marines,
+            "colonists": self.colonists,
         }
 
     @classmethod
@@ -284,6 +286,7 @@ class Fleet:
             battle=d["battle"],
             surrender_cargo=bool(d["surrender_cargo"]),
             marines=int(d["marines"]),
+            colonists=int(d["colonists"]),
         )
         for sd in d["ships"]:
             s = Ship.from_dict(sd)

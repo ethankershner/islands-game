@@ -39,7 +39,11 @@ def defence_strength(island: Island, balance: Balance) -> int:
     """Total garrison strength, fixed-point."""
     c = balance.combat["island"]
     militia = scale_int(island.pop, fp(c["militia_share"]))
-    strength = militia * fp(c["militia_strength"]) + island.soldiers * fp(c["soldier_strength"])
+    strength = (
+        militia * fp(c["militia_strength"])
+        + island.soldiers * fp(c["soldier_strength"])
+        + island.marines * fp(c["marine_strength"])
+    )
     strength = mul(strength, Q + balance.terrain_defense.get(island.terrain, 0))
     if fort_level(island):
         strength = mul(strength, fp(c["fort_garrison_mult"]))
@@ -220,7 +224,11 @@ def resolve_raid(
     warehouse_cap = cap - balance.hall_storage
     protected = mul(ratio(warehouse_cap, cap) if cap else 0, fp(rc["warehouse_protection"]))
     room = cargo_capacity(fleet, balance) - fleet.cargo_used()
-    for r_name, have in sorted(island.storage.items(), key=lambda kv: (-kv[1], kv[0])):
+    # Take the most valuable stocks first (quantity x base value).
+    for r_name, have in sorted(
+        island.storage.items(),
+        key=lambda kv: (-kv[1] * balance.base_value.get(kv[0], 0), kv[0]),
+    ):
         if have <= 0 or room <= 0:
             continue
         take = mul(mul(have, share), Q - protected)

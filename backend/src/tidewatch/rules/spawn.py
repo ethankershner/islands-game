@@ -13,7 +13,19 @@ def add_player(world: World, name: str, kind: str = "human") -> Player:
     return p
 
 
-def settle_home(world: World, player: Player, island: Island, balance: Balance) -> None:
+def settle_home(
+    world: World,
+    player: Player,
+    island: Island,
+    balance: Balance,
+    ships: bool = True,
+    reset_bank: bool = True,
+) -> None:
+    """Give a player a home island with the starting package.
+
+    Respawning players keep their Bank balance (``reset_bank=False``) and only get the
+    starting ships if they have none left (``ships``).
+    """
     start = balance.start
     island.owner = player.id
     island.settled = True
@@ -35,9 +47,12 @@ def settle_home(world: World, player: Player, island: Island, balance: Balance) 
         island.buildings[bid] = Building(bid, btype, 1)
 
     player.home_island = island.id
-    player.bank_gold = fp(start["bank_gold"])
+    if reset_bank:
+        player.bank_gold = fp(start["bank_gold"])
+    if player.kind != "npc":
+        player.protected_until = world.tide + int(balance.combat["protection"]["new_player_tides"])
 
-    for cls in start["ships"]:
+    for cls in start["ships"] if ships else []:
         sdef = balance.ships[str(cls)]
         ship = Ship(
             world.new_id(),

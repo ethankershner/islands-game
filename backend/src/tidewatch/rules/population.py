@@ -36,18 +36,22 @@ class PopResult:
 
 
 def feed_crews(world: World, balance: Balance) -> list[CrewFeeding]:
-    """Feed every fleet's crew: from cargo first, then from the home island's storage."""
+    """Feed every fleet's crew (and colonists aboard).
+
+    Food comes from the home island first (its supply line), and only from the hold when
+    home can't cover it, so cargo such as a colony's Founding Kit isn't eaten on the way.
+    """
     per_head = fp(balance.population["crew_food_per_head"])
     starve_rate = fp(balance.population["crew_starvation_rate"])
     results: list[CrewFeeding] = []
     for _, fleet in sorted(world.fleets.items()):
-        crew = sum(s.crew for s in fleet.ships.values())
+        crew = sum(s.crew for s in fleet.ships.values()) + fleet.colonists
         needed = crew * per_head
-        from_cargo = take_goods(fleet.cargo, "food", needed)
         from_home = 0
         home = world.islands.get(fleet.home_island)
-        if needed > from_cargo and home is not None:
-            from_home = take_goods(home.storage, "food", needed - from_cargo)
+        if home is not None and home.owner == fleet.owner:
+            from_home = take_goods(home.storage, "food", needed)
+        from_cargo = take_goods(fleet.cargo, "food", needed - from_home)
         shortfall = needed - from_cargo - from_home
         lost = 0
         if shortfall > 0:

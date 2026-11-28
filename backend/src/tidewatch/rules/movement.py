@@ -87,7 +87,7 @@ def fleet_speed(fleet: Fleet, balance: Balance) -> int:
     return speed
 
 
-HOSTILE_MISSIONS = ("raid", "occupy", "blockade", "colonize")
+HOSTILE_MISSIONS = ("raid", "occupy", "blockade", "colonize")  # may enter the island hex
 
 
 def can_enter(world: World, fleet: Fleet, island: Island) -> bool:

@@ -33,6 +33,9 @@ Order types::
     {"type": "train",     "island": 12, "unit": "soldier", "count": 10}   # or "marine"
     {"type": "embark",    "fleet": 7, "count": 20}          # marines, at your own island
     {"type": "disembark", "fleet": 7, "count": 20}
+    {"type": "embark",    "fleet": 7, "count": 40, "unit": "colonists"}   # Settler's Barque
+    {"type": "colonize",  "fleet": 7, "island": 55}
+    {"type": "respawn"}                                   # after losing your last island
 """
 
 from __future__ import annotations
@@ -78,6 +81,8 @@ ORDER_TYPES = (
     "train",
     "embark",
     "disembark",
+    "colonize",
+    "respawn",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -100,6 +105,8 @@ ORDER_PHASE = {
     "train": 9,
     "embark": 7,
     "disembark": 7,
+    "colonize": 3,
+    "respawn": 13,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -114,7 +121,15 @@ ORDER_PHASE = {
 }
 
 ISLAND_ORDERS = ("build", "upgrade", "demolish", "upgrade_hall", "build_ship", "set_priorities")
-MISSION_ORDERS = ("raid", "occupy", "blockade", "patrol", "plunder", "cancel_mission")
+MISSION_ORDERS = (
+    "raid",
+    "occupy",
+    "blockade",
+    "patrol",
+    "plunder",
+    "cancel_mission",
+    "colonize",
+)
 STANCES = ("aggressive", "balanced", "evasive", "run_silent", "boarding")
 
 
@@ -259,6 +274,15 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
         isl = world.islands.get(fleet.docked_island) if fleet.docked_island else None
         if isl is None or isl.owner != pid:
             return ["the fleet must be docked at one of your islands"]
+        if otype == "embark" and order.get("unit", "marines") == "colonists":
+            cap = sum(balance.ships[s.cls].colonists for s in fleet.ships.values())
+            if fleet.colonists + count > cap:
+                return [f"{fleet.name} has room for {cap - fleet.colonists} colonists"]
+            if isl.pop - 5 < count:
+                return [f"{isl.name} can't spare {count} people"]
+            return []
+        if order.get("unit", "marines") not in ("marines", "colonists"):
+            return ["'unit' must be 'marines' or 'colonists'"]
         if otype == "embark":
             if isl.marines < count:
                 return [f"{isl.name} has only {isl.marines} marines ready"]
@@ -267,6 +291,10 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
                 return [f"{fleet.name} can carry only {cap - fleet.marines} more marines"]
         elif fleet.marines < count:
             return [f"{fleet.name} carries only {fleet.marines} marines"]
+        return []
+    if otype == "respawn":
+        if player.state != "eliminated":
+            return ["only a captain who has lost every island can respawn"]
         return []
     if otype in ("declare_war", "offer_peace"):
         return _validate_diplomacy(world, pid, order, otype)
@@ -448,6 +476,16 @@ def _validate_military(
         return [] if fleet.mission else ["the fleet has no mission"]
     if fleet.battle is not None:
         return ["the fleet is locked in battle"]
+    if otype == "colonize":
+        from tidewatch.rules.conquest import colonize_problems
+
+        isl = _island(world, order, "island")
+        problems = colonize_problems(world, balance, pid, fleet, isl)
+        if problems:
+            return problems
+        if plan_route(world, fleet, [isl.hex]) is None:
+            return ["no route to that island"]
+        return []
     if otype in ("raid", "occupy", "blockade"):
         isl = _island(world, order, "island")
         if not isl.settled or isl.owner is None:
@@ -456,8 +494,11 @@ def _validate_military(
             return [f"{isl.name} is your own island"]
         if not at_war(world, pid, isl.owner):
             return [f"you are not at war with {world.players[isl.owner].name}"]
-        if otype in ("raid", "occupy") and fleet.marines <= 0 and otype != "blockade":
+        if otype in ("raid", "occupy") and fleet.marines <= 0:
             return ["the fleet carries no marines (embark some first)"]
+        need = int(balance.combat["occupation"]["min_marines"])
+        if otype == "occupy" and fleet.marines < need:
+            return [f"occupying needs at least {need} marines aboard"]
         if plan_route(world, fleet, [isl.hex]) is None:
             return ["no route to that island"]
         return []
@@ -541,8 +582,10 @@ _KEEP = {
     "plunder": ("fleet", "center", "radius"),
     "cancel_mission": ("fleet",),
     "train": ("island", "unit", "count"),
-    "embark": ("fleet", "count"),
+    "embark": ("fleet", "count", "unit"),
     "disembark": ("fleet", "count"),
+    "colonize": ("fleet", "island"),
+    "respawn": (),
 }
 
 
