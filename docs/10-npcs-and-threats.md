@@ -1,0 +1,156 @@
+# 10 · NPCs & Threats
+
+## 10.0 NPC Captains
+
+**Goal:** the game must be fun with **as few as 5 human players**. NPC Captains are computer-controlled players who fill the world, so that there is always someone to trade with, ally with, betray and fight. As more humans arrive, NPCs **naturally decline**: they stop growing and are out-competed, raided, occupied or absorbed. They are never deleted. (Decision: see [15](15-open-questions.md).)
+
+### Seats
+
+- The world is created with a fixed number of **seats**, for example **40**. That is how many captains the starting map supports.
+- At world creation, **every seat is filled by an NPC Captain**. Each human who joins is placed on an open spawn island as normal. Seats are only used to measure how "full" the world is.
+- **NPC Vigor** is a world-wide value that controls how ambitious NPCs are:
+
+```
+vigor = clamp(1 − active_humans / seats, 0.15, 1.0)
+```
+
+| Humans (of 40 seats) | Vigor | NPC behaviour |
+|----------------------|-------|---------------|
+| 0–8 | 1.0–0.8 | Fully active: expand, colonize, build fleets, start wars |
+| 8–20 | 0.8–0.5 | Still active, but slower to expand. No new colonies below 0.5. |
+| 20–34 | 0.5–0.15 | Defensive: hold what they have, trade, defend. No wars of conquest. |
+| 34+ | 0.15 (floor) | Passive minor powers: trade partners and targets |
+
+Vigor only changes the NPC AI's **strategy weights** (how much it spends on expansion and military, and how willing it is to go to war). It never gives NPCs extra resources or other cheats.
+
+### No cheating
+
+- NPCs play by **exactly the same rules** as humans. They submit orders through the same order system, those orders are validated in the same way, and they pay the same costs.
+- NPCs only use information they could legitimately have: their own intel, their allies' shared vision, and what they're told. **Fog of war applies to them too.**
+- The NPC AI is the same code as the **balance-testing bots** in the simulation harness (see [13](13-technical-design.md)), so it is built once and used twice.
+
+### How NPCs decline (natural decline)
+
+| Mechanism | Rule |
+|-----------|------|
+| **No respawn** | This is the key difference from humans. An eliminated human can respawn (see [11](11-players-onboarding-endgame.md) 11.4a), but an NPC that loses all its islands **leaves the world for good**. Its seat is not refilled. |
+| **No Harbor Charter** | NPCs never get new-player protection |
+| **Lower Vigor** | As humans join, NPCs build fewer warships, stop colonizing, and avoid starting wars. Rival humans gradually overtake them. |
+| **Absorption by diplomacy** | A weakened or low-Vigor NPC may accept a human faction's **annexation offer**: it cedes islands for gold, or **joins the human faction as a member** (it pays tax and contributes goods, and votes with the leadership). |
+| **Faction takeover** | Humans can join NPC-led factions. Whenever a faction's rules pick a leader (Kingdom succession, Company board election, Commonwealth officer vote, Brotherhood captain vote), **NPCs always defer to a human candidate who qualifies.** So humans can take over NPC factions politically. |
+
+**Result:** with 5 humans, the world is mostly NPCs and feels busy. With 40+ humans, NPCs survive only as small, passive minor powers, or as members inside human factions.
+
+### NPC personalities
+
+Each NPC Captain gets one **archetype**, plus random trait values (aggression, greed, loyalty, honesty, each from 0 to 1). Together these are its strategy weights.
+
+| Archetype | Plays like |
+|-----------|-----------|
+| **Trader** | Runs trade routes, posts and takes freight contracts, keeps a small escort |
+| **Builder** | Grows islands, upgrades buildings, colonizes when Vigor allows |
+| **Warlord** | Builds fleets, raids rivals, enforces its faction's wars |
+| **Diplomat** | Seeks treaties and alliances, sells protection, brokers peace |
+| **Schemer** | Trades intel, **sometimes forges reports** (if honesty is low), breaks treaties when it's profitable |
+| **Corsair** | Plunders shipping. Founds or joins Brotherhoods. |
+
+At world creation the NPCs are grouped into **4–6 NPC factions**, at least one of each faction type, plus a few NPC independents.
+
+### NPC decision loop (rules-based)
+
+NPCs use **rules only**: deterministic utility scoring, no machine learning and no LLM. Each Tide, before orders lock, every NPC runs:
+
+1. **Assess:** its food, goods and gold balance, threats (intel within 6 hexes), opportunities (prices, weak neighbours, open freight contracts), and treaty obligations.
+2. **Score candidate actions** with `utility = base_value × archetype_weight × trait_modifiers × vigor_modifier`. Candidates: build X, upgrade Y, trade route Z, raid W, colonize V, propose treaty U, accept or reject an offer, share or sell or forge intel.
+3. **Choose** the best-scoring actions that fit its budget (gold, ships, workers), plus all **mandatory** actions: feed pop, repair damaged ships, defend islands under threat.
+4. **Submit** them as normal orders.
+
+NPC decisions use the world's seeded RNG, so they are **reproducible** in a replay.
+
+### Talking to NPCs
+
+- **Messages:** NPCs send and answer messages using **canned templates** chosen by context and personality. For example: *"Your fleet sails close to our waters, Captain. We suggest it doesn't stay."*
+- **Treaties:** humans propose treaties with the normal treaty editor. The NPC accepts or rejects using a score based on:
+  - relative strength,
+  - its trade volume with the proposer,
+  - the proposer's Infamy,
+  - its **Opinion** of the proposer.
+- **Opinion (−100 to +100):** each NPC keeps an Opinion of every human and faction it deals with.
+  - It goes **up** when they honour trades and treaties, help against the Deep, or give gifts.
+  - It goes **down** when they attack it or its allies, break treaties, or send intel that later proves false.
+  - It drifts back toward 0 by 2% per Tide.
+- **Labelling:** NPC Captains are **clearly marked as NPCs** in the UI (an icon on their name and banner). This is an experimental project, and players should know who they're dealing with.
+
+## 10.1 The Deep
+
+*Concept board: "Seafaring sea monster people that raid islands?! Can potentially increase in size/severity as faction size increases, as a check on larger factions."* This draft **includes** the Deep as a core system. See [15](15-open-questions.md) for the option to cut it.
+
+### Fiction
+The Deep are an ancient sea-folk who live below the Storm. They rise in **Deep Tides** to raid the surface, drawn by power and by broken oaths. They are not mindless. They sail coral-and-bone ships and can be beaten, but never negotiated with.
+
+### Units
+
+| Unit | Speed | Hull | Guns ("spines") | Marines | Signature | Notes |
+|------|-------|------|-----------------|---------|-----------|-------|
+| **Reaver** | 5 | 60 | 8 | 20 | 1 | Fast skirmisher |
+| **Leviathan Barge** | 3 | 250 | 30 | 80 | 5 | Raid carrier |
+| **Abyssal Behemoth** | 2 | 600 | 60 | 0 | 8 | Rare. Siege monster: Fort guns deal 50% damage to it. |
+
+Deep units fight with the same combat rules ([07](07-combat-raids-colonization.md)). They never board or occupy. They **raid and withdraw**.
+
+### Pressure model
+
+Each faction (and each independent player, treated as a faction of one) has a **Dominance** score:
+
+```
+dominance = 0.5 × (faction_islands / world_settled_islands)
+          + 0.5 × (faction_fleet_power / world_fleet_power)
+fleet_power = Σ (guns + hull/5) over all ships
+```
+
+**Deep Threat** builds up each Tide:
+```
+T       = max(0.10, 1.5 / number_of_factions)  // 1.5× a "fair share" of the world, minimum 10%
+threat += max(0, dominance − T) × 100         // pressure on factions well above their fair share
+threat += max(0, infamy − 150) × 0.2          // drawn by broken oaths
+threat += 0.5                                  // baseline for everyone
+threat −= 3 (minimum 0)                        // natural decay
+```
+
+When **threat ≥ 100**, a **Deep Tide** is scheduled against that faction, and threat resets to 0.
+
+**Why the threshold scales:** in a small world with, say, 6 factions (mostly NPC), each faction's fair share is about 17%, so a fixed 10% threshold would send the Deep after almost everyone. With the scaling threshold, only a faction holding more than ~25% of the world draws pressure. NPC factions count like any other.
+
+### Deep Tide
+1. **Omen (2 Tides of warning):** the target faction receives an omen: "The sea darkens near <island/area>." The target islands are chosen from the faction's outer or richest islands. The Omen is public to everyone within detection range, which is an opportunity for allies and rivals alike.
+2. **Rising:** a Deep fleet spawns at the nearest Storm edge or Deep ruin. Its strength is **20% of the target faction's fleet power** (minimum: 2 Reavers + 1 Barge), with Behemoths appearing at 40%+ dominance.
+3. **Raid:** it sails to the target (it is detectable like any fleet) and raids with the standard rules. It loots nothing (it destroys instead): building damage chance 25% instead of 15%, pop loss 15–25%.
+4. **Return:** it sails back to the Storm and despawns.
+
+### Rewards
+- Each destroyed Deep unit drops **Deepglass**: Reaver 2, Barge 8, Behemoth 30. Anyone who takes part in the battle can collect it, so allies, rivals and mercenaries are all welcome.
+- **Deep ruins** (0–2 per Reach) are islands that can't be settled. A fleet can **dredge** a ruin for 3 Tides to get 5–15 Deepglass, but each Tide of dredging adds +10 Deep threat to the dredger's faction.
+
+### Baseline Deep activity
+Every Storm Turning, 1–3 small Deep groups (1–2 Reavers) roam the storm edge of each Reach. They hit anyone, which keeps frontier play spicy and gives new players a PvE combat outlet.
+
+### Design intent
+- A **soft cap** on runaway factions: the bigger you are, the more you have to defend, and the more your rivals can profit from your trouble.
+- A **cooperative** PvE target that gives rival factions reasons to fight side by side.
+- The main source of Deepglass, which feeds Wonders, the endgame goal.
+
+## 10.2 NPC institutions
+
+| NPC | Role | Interactable? |
+|-----|------|---------------|
+| **Mainland Company** | Price floor and ceiling trader at Free Ports (see [05](05-trade.md)) | Trade only |
+| **Tidewater Bank** | Gold custody, transfers (see [04](04-islands-and-economy.md)) | Banking only |
+| **Free Ports** | Neutral hubs (see [03](03-world-and-the-storm.md)) | Trade, repair, storage |
+| **Smuggler's Coves** | Black market (see [05](05-trade.md)) | Trade only, must be discovered |
+| **Abandoned settlements** | Islands of departed players, run on a minimal AI (see [11](11-players-onboarding-endgame.md)) | Can be raided, occupied or (if empty) recolonized |
+
+None of the NPC institutions can be attacked. They are the fixed points of the world.
+
+## 10.3 Environmental hazards
+
+See [03](03-world-and-the-storm.md) section 3.6: squalls, reefs, doldrums, storm edges.

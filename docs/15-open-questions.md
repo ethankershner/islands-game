@@ -1,0 +1,58 @@
+# 15 · Open Questions & Decisions for Review
+
+These are decisions this draft **made on your behalf** to fill gaps in the concept, plus questions that are still open. Each has a recommendation. Go through them together before development starts.
+
+## Decided in review
+
+| # | Topic | Decision | Notes | Where |
+|---|-------|----------|-------|-------|
+| D1 | **World lifetime** | **Permanent.** The world never resets. History builds up in Ages. | Was A3 | [11](11-players-onboarding-endgame.md) |
+| D2 | **The Storm** | **Expand-only.** The Storm reveals new Reaches when new players need room, and never contracts. New Reaches are Charter Waters (reserved for newcomers) for 14 Tides. Departed players' land is recycled through abandonment. | Rejected: full expand/contract, fixed map with new worlds, seasons | [03](03-world-and-the-storm.md) |
+| D3 | **Number of worlds** | **One world for everyone.** No servers, shards, or world selection. A single global Tide time (UTC). | The first playtest runs in a throwaway world. | [01](01-overview.md), [02](02-time-and-the-tide.md), [13](13-technical-design.md) |
+| D4 | **Project type** | **Free, non-commercial, experimental hobby project.** No monetization. Simple, cheap single-server tech. | Replaces the old monetization decision (A12) | [14](14-scope-roadmap-business.md), [13](13-technical-design.md) |
+| D5 | **Small player counts** | **Playable with 5 humans.** The world starts with every seat filled by an **NPC Captain** playing by human rules. | — | [10](10-npcs-and-threats.md) 10.0 |
+| D6 | **NPC cycling** | **Natural decline.** NPCs are never deleted. As humans join, NPC Vigor drops (less expansion and aggression). NPCs don't respawn, their home islands can be occupied, and they can be absorbed by diplomacy or taken over politically. | Rejected: graceful retirement, humans inheriting NPCs, no cycling | [10](10-npcs-and-threats.md) 10.0 |
+| D7 | **NPC intelligence** | **Rules only:** deterministic utility AI with canned message templates. No LLM. | Rejected: LLM voice, LLM decision-making | [10](10-npcs-and-threats.md) 10.0 |
+| D8 | **Elimination** | **Players can be eliminated** (they lose their last island, Home Island included) and can then **respawn**. They keep Bank gold, surviving ships, faction and history. Respawn is 10+ hexes from whoever eliminated them, with a 7-Tide Harbor Charter. There are anti-farming limits. | Was A6 (unconquerable Home Island) | [11](11-players-onboarding-endgame.md) 11.4a, [07](07-combat-raids-colonization.md) |
+| D9 | **Local agent playtesting** | Before any human playtest, run local games where **Claude agents play as human captains** (with personas, using only what a human would see), keep journals, and feed a report → adjust → re-run loop. It starts at M2 and is the gate before the friends playtest. | — | [14](14-scope-roadmap-business.md) 14.4, [13](13-technical-design.md) 13.7 |
+
+## A. Decisions taken in this draft (confirm or change)
+
+| # | Topic | Draft decision | Alternatives | Where |
+|---|-------|---------------|--------------|-------|
+| A1 | **Time scale** | 1 real day = 1 Tide = 1 game **week** | 1 day = 1 game month (makes building and population faster in game terms, with the same real-time pace) | [02](02-time-and-the-tide.md) |
+| A2 | **Turn model** | Simultaneous orders, resolved once a day at a fixed Tide time | A continuous slow real-time world (more immersive, but rewards being online and is harder to make fair) | [02](02-time-and-the-tide.md) |
+| A3 | ~~World lifetime~~ | **Decided, see D1** | — | — |
+| A4 | **Map** | Hex grid with discrete islands | Free-form continuous map (prettier, harder to reason about for players and engine) | [03](03-world-and-the-storm.md) |
+| A5 | **Platform** | Web/PWA first | Native mobile first, or Steam desktop | [01](01-overview.md) |
+| A6 | ~~Home Island can't be occupied~~ | **Decided, see D8** | — | — |
+| A7 | **Deep included** | Yes, as the anti-snowball and PvE system (added after the first playtests) | Cut it and rely on overextension and politics only | [10](10-npcs-and-threats.md) |
+| A8 | **Forged intel** | Fully allowed, indistinguishable, with a soft intel reputation | Allow forging but flag "unverified" more strongly. Or no forging, only withholding. | [09](09-intelligence.md) |
+| A9 | **Pirates permanently at war** | Yes, Brotherhood is at war with everyone except truced pirates | Pirates may sign NAPs with "corrupt" factions (privateering / letters of marque) | [08](08-factions-and-diplomacy.md) |
+| A10 | **Islands owned by players, not factions** | Players own islands. Factions own the treasury, warehouses and faction ships. | Factions own territory directly | [08](08-factions-and-diplomacy.md) |
+| A11 | **Bank protects gold fully** | Yes, with fees and a storage fee on large balances | Bank raids, or Bank failure events | [04](04-islands-and-economy.md) |
+| A12 | ~~Monetization~~ | **Decided, see D4** (none) | — | — |
+| A14 | **Starting seats** | The world starts with **40 seats** (40 NPC Captains, about 120 islands) | Fewer (20) for a tighter, faster-to-build world, or more (60+) for a bigger sandbox | [10](10-npcs-and-threats.md), [03](03-world-and-the-storm.md) |
+| A15 | **NPCs clearly labelled** | Yes, an NPC icon everywhere | Hide who is an NPC (more immersive, but can feel deceptive) | [12](12-ui-ux.md) |
+| A16 | **NPCs defer to humans for leadership** | Yes, in every faction type | NPCs compete for leadership normally | [10](10-npcs-and-threats.md) |
+| A13 | **Working title** | *Tidewatch* | Ebb & Empire, Letters of Marque, Stormbound, Leeward… | [README](README.md) |
+
+## B. Open questions (need your input)
+
+1. **What is the "fantasy" level?** The draft uses low fantasy (the Storm, the Deep). Do you want pure historical age-of-sail, or more fantasy (magic, sea monsters as player tools)?
+2. **How hardcore should losses be?** Is sinking permanent with crew loss (current draft), or should ships be "disabled" and need expensive recovery?
+3. **How many faction types at launch?** The draft's MVP has Kingdom + Commonwealth. Is the Company or Brotherhood more important to you for the first playtest?
+4. **Should players be able to customize faction governance** (e.g. a Kingdom with an elected monarch), or keep the four fixed rulesets for clarity?
+5. **Should factions have a member cap?** Currently none, relying on soft brakes. A hard cap (e.g. 50) makes balance easier.
+6. ~~Squall worlds (faster Tides)~~: **out of scope**, because there is one world (D3).
+7. **Should combat have any active player input** (e.g. choosing tactics before a known battle), or stay purely order-based?
+8. **What does "winning" an Age mean to you?** Is it only titles, or should there be bigger rewards (a statue on the map, renaming a region)?
+9. **Is real-world social coordination (Discord) assumed, or should all coordination tools live in the game?** This affects how much faction tooling to build.
+10. ~~Target population~~: **answered.** From 5 humans to a few hundred, with NPCs filling the world (D4, D5).
+11. **Global Tide time:** with one world, someone always gets their Dispatch at an awkward local hour. Is a single fixed UTC time OK, or should we look at options such as two Tides a day at half the game-time step?
+
+12. **Starting food bug (found in review of 04):** a new player's island loses ~10 Food per Tide because the starting ships' crews weren't counted. The proposed fix is to add a Fishery to the starting buildings. This needs your call.
+
+## C. Items deferred on purpose
+
+- Spies and informants, loans, ship customization/upgrades, island specialization perks, seasonal weather, player-run banks, faction tech trees, native mobile apps, user-generated content (custom flags beyond the editor), LLM-voiced NPCs (an option to revisit later).
