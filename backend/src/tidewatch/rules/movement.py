@@ -49,7 +49,9 @@ def can_dock(world: World, fleet_owner: int, island: Island) -> bool:
     trading port (a Free Port, or a Harbor + Market). Hostility rules arrive in M3.
     """
     if island.npc_type == "free_port":
-        return True
+        owner = world.players.get(fleet_owner)
+        # Free Ports turn away captains with 100+ Infamy (docs/08 8.5).
+        return owner is None or owner.infamy < fp(100)
     return island.settled and has_building(island, "harbor")
 
 

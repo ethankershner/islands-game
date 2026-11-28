@@ -255,7 +255,11 @@ def _execute(
         add_goods(result.company_bought, key(port.id, res), q)
     if s.player != COMPANY:
         s.escrow -= q
-        fee = mul(value, fee_rate)
+        rate = fee_rate
+        inf = world.players[s.player].infamy if s.player in world.players else 0
+        if inf >= fp(50):
+            rate += fp(0.02)  # infamous sellers pay more (docs/08 8.5)
+        fee = mul(value, rate)
         world.players[s.player].bank_gold += value - fee
         result.fees += fee
     else:

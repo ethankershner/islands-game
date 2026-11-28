@@ -38,7 +38,7 @@ def _landing(
     """Marines vs the island's defence. Returns (attacker_won, attackers_lost, defenders_lost)."""
     c = balance.combat["island"]
     attack = attackers * fp(c["marine_strength"])
-    defence = defence_strength(island, balance)
+    defence = defence_strength(island, balance, world)
     if defence <= 0:
         return True, 0, 0
     a2, d2 = (attack // Q) ** 2, (defence // Q) ** 2

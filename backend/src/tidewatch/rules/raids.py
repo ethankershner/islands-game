@@ -35,8 +35,8 @@ def fort_level(island: Island) -> int:
     return max(levels) if levels else 0
 
 
-def defence_strength(island: Island, balance: Balance) -> int:
-    """Total garrison strength, fixed-point."""
+def defence_strength(island: Island, balance: Balance, world: World | None = None) -> int:
+    """Total garrison strength, fixed-point (Kingdoms get a garrison bonus)."""
     c = balance.combat["island"]
     militia = scale_int(island.pop, fp(c["militia_share"]))
     strength = (
@@ -47,10 +47,16 @@ def defence_strength(island: Island, balance: Balance) -> int:
     strength = mul(strength, Q + balance.terrain_defense.get(island.terrain, 0))
     if fort_level(island):
         strength = mul(strength, fp(c["fort_garrison_mult"]))
+    if world is not None:
+        from tidewatch.rules.factions import bonus
+
+        strength = mul(strength, Q + bonus(world, balance, island.owner, "garrison"))
     return strength
 
 
-def start_training(island: Island, unit: str, count: int, balance: Balance) -> int:
+def start_training(
+    island: Island, unit: str, count: int, balance: Balance, time_mult: int = Q
+) -> int:
     """Pay 1 pop + Arms per unit and queue them. Returns how many were started."""
     cost = {k: fp(v) for k, v in balance.combat["island"]["train_cost"].items()}
     afford = min(count, max(0, island.pop - 5))
@@ -61,8 +67,9 @@ def start_training(island: Island, unit: str, count: int, balance: Balance) -> i
     island.pop -= afford
     for res, per in cost.items():
         island.storage[res] -= per * afford
+    base = int(balance.combat["island"]["train_time"])
     island.training.append(
-        {"unit": unit, "count": afford, "remaining": int(balance.combat["island"]["train_time"])}
+        {"unit": unit, "count": afford, "remaining": max(1, mul(fp(base), time_mult) // Q)}
     )
     return afford
 
@@ -180,7 +187,7 @@ def resolve_raid(
     res.landed = True
     c = balance.combat["island"]
     attack = fleet.marines * fp(c["marine_strength"])
-    defence = defence_strength(island, balance)
+    defence = defence_strength(island, balance, world)
     res.attacker_strength, res.defence_strength = attack, defence
     a2, d2 = (attack // Q) ** 2, (defence // Q) ** 2
     p_win = ratio(a2, a2 + d2) if a2 + d2 else Q

@@ -104,6 +104,8 @@ def update_population(
     crew_food_from_island: int,
     extra_islands: int,
     tide: int,
+    growth_bonus: int = 0,
+    happiness_bonus: int = 0,
 ) -> PopResult:
     p = balance.population
     pop_before = island.pop
@@ -147,6 +149,7 @@ def update_population(
         )
     ):
         rate = fp(p["growth_rate"]) + (fp(p["spice_growth_bonus"]) if spice_ok else 0)
+        rate += growth_bonus
         grew = max(int(p["growth_min"]), scale_int(island.pop, rate))
         grew = min(grew, cap - island.pop)
         island.pop += grew
@@ -162,6 +165,7 @@ def update_population(
         unpaid_upkeep=unpaid,
         extra_islands=extra_islands,
     )
+    target = max(0, min(100, target + happiness_bonus))
     if ravaged:
         target = max(0, target + int(balance.combat["raid"]["ravaged_happiness"]))
     bc = balance.combat["blockade"]

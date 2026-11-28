@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from tidewatch.balance import Balance
-from tidewatch.fixed import fp, mul
+from tidewatch.fixed import Q, fp, mul
 from tidewatch.model import Island, World
 from tidewatch.rules.buildings import commerce_mult, upkeep
 
@@ -46,9 +46,11 @@ def run_economy(world: World, balance: Balance, tide: int) -> dict[int, IslandLe
         led = IslandLedger(isl.id)
         led.commerce = commerce_income(isl, balance)
         isl.treasury += led.commerce
-        led.building_upkeep = upkeep(isl, balance) + isl.soldiers * fp(
-            balance.combat["island"]["soldier_upkeep"]
-        )
+        from tidewatch.rules.factions import bonus
+
+        led.building_upkeep = mul(
+            upkeep(isl, balance), Q + bonus(world, balance, isl.owner, "building_upkeep")
+        ) + isl.soldiers * fp(balance.combat["island"]["soldier_upkeep"])
         led.ship_upkeep = ships.get(isl.id, 0)
         due = led.building_upkeep + led.ship_upkeep
         led.paid = min(due, isl.treasury)

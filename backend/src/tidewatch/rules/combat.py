@@ -110,6 +110,8 @@ class BattleOutcome:
     captured_by_b: int = 0
     ships_total: int = 0
     hull_total: int = 0
+    owners_a: list[int] = field(default_factory=list)
+    owners_b: list[int] = field(default_factory=list)
 
 
 def side_hull(world: World, fleet_ids: list[int]) -> int:
@@ -148,7 +150,7 @@ def _alive(world: World, fleet_ids: list[int]) -> list[Fleet]:
     ]
 
 
-def _fire(ship: Ship, fleet: Fleet, balance: Balance, rng: Rng) -> int:
+def _fire(ship: Ship, fleet: Fleet, balance: Balance, rng: Rng, faction_mod: int = Q) -> int:
     sdef = balance.ships[ship.cls]
     bc = balance.combat["battle"]
     floor = fp(bc["damaged_fire_floor"])
@@ -160,7 +162,14 @@ def _fire(ship: Ship, fleet: Fleet, balance: Balance, rng: Rng) -> int:
     fire = mul(fire, Q + ship.veterancy * fp(bc["veterancy_bonus"]))
     if ship.gun_damage:
         fire = mul(fire, fp(balance.combat["crits"]["gun_damage"]))
+    fire = mul(fire, faction_mod)
     return mul(fire, rng.fp_between(fp(bc["random_min"]), fp(bc["random_max"])))
+
+
+def faction_fire_mod(world: World, balance: Balance, owner: int) -> int:
+    from tidewatch.rules.factions import bonus
+
+    return Q + bonus(world, balance, owner, "fleet_damage")
 
 
 def _apply_damage(
@@ -309,6 +318,8 @@ def resolve_battle(
     a, b = int(battle["a"]), int(battle["b"])
     hex_ = (int(battle["hex"][0]), int(battle["hex"][1]))
     out = BattleOutcome(int(battle["id"]), hex_, a, b, "continues")
+    out.owners_a = sorted({world.fleets[f].owner for f in battle["fleets_a"] if f in world.fleets})
+    out.owners_b = sorted({world.fleets[f].owner for f in battle["fleets_b"] if f in world.fleets})
     ships_before = sum(len(f.ships) for f in _alive(world, battle["fleets_a"] + battle["fleets_b"]))
     out.ships_total = ships_before
     out.hull_total = side_hull(world, battle["fleets_a"] + battle["fleets_b"])
@@ -318,8 +329,16 @@ def resolve_battle(
             break
         rng = Rng(world.seed, tide, "battle", battle["id"], battle["rounds"] + rnd)
         stats = RoundStats()
-        fire_a = sum(_fire(s, f, balance, rng) for f in fa for _, s in sorted(f.ships.items()))
-        fire_b = sum(_fire(s, f, balance, rng) for f in fb for _, s in sorted(f.ships.items()))
+        fire_a = sum(
+            _fire(s, f, balance, rng, faction_fire_mod(world, balance, f.owner))
+            for f in fa
+            for _, s in sorted(f.ships.items())
+        )
+        fire_b = sum(
+            _fire(s, f, balance, rng, faction_fire_mod(world, balance, f.owner))
+            for f in fb
+            for _, s in sorted(f.ships.items())
+        )
         stats.damage_by_a = _apply_damage(world, balance, fire_a, fb, rng, stats)
         stats.damage_by_b = _apply_damage(world, balance, fire_b, fa, rng, stats)
         sunk_b, cap_a = _sink_and_capture(world, balance, fb, fa, rng, stats)
@@ -380,27 +399,28 @@ def report(world: World, out: BattleOutcome, log: EventLog) -> None:
         "b_destroyed": f"{names[out.b]}'s fleet was destroyed",
         "both_destroyed": "both fleets were destroyed",
     }[out.result]
-    for me, them, dealt, taken, lost in (
-        (out.a, out.b, dealt_a, dealt_b, out.ships_lost_a),
-        (out.b, out.a, dealt_b, dealt_a, out.ships_lost_b),
+    for side_owners, them, dealt, taken, lost in (
+        (out.owners_a or [out.a], out.b, dealt_a, dealt_b, out.ships_lost_a),
+        (out.owners_b or [out.b], out.a, dealt_b, dealt_a, out.ships_lost_b),
     ):
-        text = (
-            f"BATTLE at {list(out.hex)} vs {names[them]} ({len(out.rounds)} rounds): "
-            f"you dealt {dealt} hull damage and took {taken}; you lost {lost} ship(s). "
-            f"{result_text[0].upper()}{result_text[1:]}."
-        )
-        if sunk:
-            text += f" Sunk: {', '.join(sunk)}."
-        if caps:
-            text += f" Captured: {', '.join(caps)}."
-        if crits:
-            text += f" Critical hits: {'; '.join(crits[:6])}."
-        log.add(
-            me,
-            CRITICAL if lost or out.result != "continues" else RESULTS,
-            text,
-            battle=out.battle_id,
-        )
+        for me in side_owners:
+            text = (
+                f"BATTLE at {list(out.hex)} vs {names[them]}'s side ({len(out.rounds)} rounds): "
+                f"you dealt {dealt} hull damage and took {taken}; you lost {lost} ship(s). "
+                f"{result_text[0].upper()}{result_text[1:]}."
+            )
+            if sunk:
+                text += f" Sunk: {', '.join(sunk)}."
+            if caps:
+                text += f" Captured: {', '.join(caps)}."
+            if crits:
+                text += f" Critical hits: {'; '.join(crits[:6])}."
+            log.add(
+                me,
+                CRITICAL if lost or out.result != "continues" else RESULTS,
+                text,
+                battle=out.battle_id,
+            )
 
 
 def is_major(out: BattleOutcome, balance: Balance) -> bool:

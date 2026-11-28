@@ -29,6 +29,7 @@ _FILES = (
     "market",
     "npc",
     "combat",
+    "factions",
 )
 
 
@@ -157,6 +158,7 @@ class Balance:
     market: dict[str, Any]
     npc: dict[str, Any]
     combat: dict[str, Any]
+    factions: dict[str, Any]
 
     def m(self, section: str, key: str) -> int:
         """A market.yaml value as fixed-point."""
@@ -298,4 +300,5 @@ def load_balance(directory: Path | str | None = None) -> Balance:
         market=data["market"],
         npc=data["npc"],
         combat=data["combat"],
+        factions=data["factions"],
     )

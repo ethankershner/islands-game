@@ -1,0 +1,50 @@
+# Factions, Faction Points, diplomacy and Infamy. See docs/08-factions-and-diplomacy.md.
+# M4 has Kingdoms and Commonwealths (plus independents); Company and Brotherhood come later.
+types:
+  kingdom:
+    founding_cost: 2000
+    min_founders: 1
+    max_tax: 0.40
+    bonuses:
+      fleet_damage: 0.15
+      garrison: 0.25
+      soldier_training_time: 0.5     # multiplier on training time
+      member_happiness: -5
+  commonwealth:
+    founding_cost: 1000
+    min_founders: 3
+    forming_tides: 10                # must reach 3 members within this time, or it dissolves
+    max_tax: 0.35
+    vote_tides: 2
+    majority: 0.5
+    war_majority: 0.6                # declaring war and breaking treaties
+    commons_dividend: 0.5            # share of tax income split equally among members
+    bonuses:
+      production: 0.15
+      growth: 0.01
+      member_happiness: 10
+      building_upkeep: -0.25
+
+tax_free_rate: 0.10                  # happiness -1 per 4% of tax above this
+tax_happiness_step: 0.04
+join_cooldown: 7                     # Tides after leaving before joining another faction
+succession_inactive_tides: 7
+
+fp:
+  per_tax_gold: 0.1                  # 1 FP per 10 gold of tax
+  per_hull_damage: 0.2               # 1 FP per 5 enemy hull destroyed
+  battle_win: 20
+  defend_island: 30
+  colony: 100
+  decay: 0.02                        # per Tide
+
+treaties:
+  max_duration: 100
+  break_infamy: {nap: 30, alliance: 50, tribute: 20, protection: 60, peace: 30}
+
+infamy:
+  decay: 0.03
+  exchange_fee_threshold: 50
+  exchange_fee_extra: 0.02
+  free_port_refusal: 100
+  plunder_independent: 5

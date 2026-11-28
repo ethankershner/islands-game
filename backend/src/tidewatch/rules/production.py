@@ -56,7 +56,9 @@ def assign_workers(island: Island, balance: Balance) -> tuple[int, int]:
     return island.pop - free, short
 
 
-def production_modifier(island: Island, balance: Balance, extra_islands: int, tide: int = 0) -> int:
+def production_modifier(
+    island: Island, balance: Balance, extra_islands: int, tide: int = 0, faction_bonus: int = 0
+) -> int:
     """Combined happiness and overextension modifier (fixed-point, min 0)."""
     eff = balance.population["happiness"]["effects"]
     mod = Q
@@ -66,6 +68,7 @@ def production_modifier(island: Island, balance: Balance, extra_islands: int, ti
         mod += fp(eff["low_production"])
     elif island.happiness > int(eff["high_threshold"]):
         mod += fp(eff["high_production"])
+    mod += faction_bonus
     mod -= extra_islands * balance.governance_production_penalty
     if island.flags.get("ravaged_until", -1) > tide:
         mod += fp(balance.combat["raid"]["ravaged_production"])
@@ -83,12 +86,16 @@ def _source_mult(island: Island, source: str, resource: str) -> int:
 
 
 def run_production(
-    island: Island, balance: Balance, extra_islands: int = 0, tide: int = 0
+    island: Island,
+    balance: Balance,
+    extra_islands: int = 0,
+    tide: int = 0,
+    faction_bonus: int = 0,
 ) -> ProductionResult:
     """Gather raw goods, run processing in recipe order, then apply storage caps."""
     result = ProductionResult()
     result.workers_used, result.workers_short = assign_workers(island, balance)
-    result.modifier = production_modifier(island, balance, extra_islands, tide)
+    result.modifier = production_modifier(island, balance, extra_islands, tide, faction_bonus)
     mod = result.modifier
 
     # 1) Gathering.

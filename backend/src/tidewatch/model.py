@@ -13,7 +13,7 @@ from typing import Any
 
 from tidewatch.hexgrid import Hex
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 @dataclass
@@ -307,6 +307,11 @@ class Player:
     protected_until: int = 0  # Harbor Charter: cannot be attacked before this Tide
     eliminated_by: int | None = None
     last_respawn_tide: int | None = None
+    faction: int | None = None
+    fp: int = 0  # Faction Points, fixed-point
+    infamy: int = 0  # fixed-point
+    left_faction_tide: int | None = None
+    last_active_tide: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -320,6 +325,11 @@ class Player:
             "protected_until": self.protected_until,
             "eliminated_by": self.eliminated_by,
             "last_respawn_tide": self.last_respawn_tide,
+            "faction": self.faction,
+            "fp": self.fp,
+            "infamy": self.infamy,
+            "left_faction_tide": self.left_faction_tide,
+            "last_active_tide": self.last_active_tide,
         }
 
     @classmethod
@@ -335,6 +345,11 @@ class Player:
             protected_until=int(d["protected_until"]),
             eliminated_by=d["eliminated_by"],
             last_respawn_tide=d["last_respawn_tide"],
+            faction=d.get("faction"),
+            fp=int(d.get("fp", 0)),
+            infamy=int(d.get("infamy", 0)),
+            left_faction_tide=d.get("left_faction_tide"),
+            last_active_tide=int(d.get("last_active_tide", 0)),
         )
 
 
@@ -413,6 +428,54 @@ class FreightContract:
 
 
 @dataclass
+class Faction:
+    """A faction (docs/08 8.1). Its treasury lives at the Bank."""
+
+    id: int
+    name: str
+    type: str  # kingdom | commonwealth (company | brotherhood later)
+    members: list[int] = field(default_factory=list)
+    leader: int | None = None  # Kingdom: the Monarch
+    tax_rate: int = 0  # fixed-point
+    treasury: int = 0  # fixed-point gold
+    founded_tide: int = 0
+    state: str = "active"  # forming | active | dissolved
+    invites: dict[int, int] = field(default_factory=dict)  # player -> Tide invited
+    infamy: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "type": self.type,
+            "members": list(self.members),
+            "leader": self.leader,
+            "tax_rate": self.tax_rate,
+            "treasury": self.treasury,
+            "founded_tide": self.founded_tide,
+            "state": self.state,
+            "invites": {str(k): v for k, v in sorted(self.invites.items())},
+            "infamy": self.infamy,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Faction:
+        return cls(
+            id=int(d["id"]),
+            name=str(d["name"]),
+            type=str(d["type"]),
+            members=[int(m) for m in d["members"]],
+            leader=d["leader"],
+            tax_rate=int(d["tax_rate"]),
+            treasury=int(d["treasury"]),
+            founded_tide=int(d["founded_tide"]),
+            state=str(d["state"]),
+            invites={int(k): int(v) for k, v in d["invites"].items()},
+            infamy=int(d.get("infamy", 0)),
+        )
+
+
+@dataclass
 class World:
     seed: int
     radius: int
@@ -441,6 +504,12 @@ class World:
     chronicle: list[dict[str, Any]] = field(default_factory=list)
     # Pairs of fleets that met without a battle (escape/surrender): "lo:hi" fleet ids -> Tide.
     parleys: dict[str, int] = field(default_factory=dict)
+    factions: dict[int, Faction] = field(default_factory=dict)
+    # Commonwealth proposals: id -> {faction, kind, payload, by, opens, closes, votes}
+    proposals: dict[int, dict[str, Any]] = field(default_factory=dict)
+    # Treaties: id -> {parties, clauses, proposed_by, tide, state, signed_tide}
+    treaties: dict[int, dict[str, Any]] = field(default_factory=dict)
+    messages: list[dict[str, Any]] = field(default_factory=list)
     _island_by_hex: dict[Hex, int] | None = field(default=None, repr=False, compare=False)
 
     def new_id(self) -> int:
@@ -504,6 +573,10 @@ class World:
             "occupations": {str(k): v for k, v in sorted(self.occupations.items())},
             "chronicle": list(self.chronicle),
             "parleys": dict(sorted(self.parleys.items())),
+            "factions": [f.to_dict() for _, f in sorted(self.factions.items())],
+            "proposals": {str(k): v for k, v in sorted(self.proposals.items())},
+            "treaties": {str(k): v for k, v in sorted(self.treaties.items())},
+            "messages": list(self.messages),
         }
 
     @classmethod
@@ -551,6 +624,12 @@ class World:
         }
         w.chronicle = list(d["chronicle"])
         w.parleys = {str(k): int(v) for k, v in d.get("parleys", {}).items()}
+        for fd in d.get("factions", []):
+            fac = Faction.from_dict(fd)
+            w.factions[fac.id] = fac
+        w.proposals = {int(k): v for k, v in d.get("proposals", {}).items()}
+        w.treaties = {int(k): v for k, v in d.get("treaties", {}).items()}
+        w.messages = list(d.get("messages", []))
         return w
 
     def to_json(self) -> str:

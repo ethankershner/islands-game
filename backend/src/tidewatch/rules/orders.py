@@ -38,6 +38,30 @@ Order types::
     {"type": "respawn"}                                   # after losing your last island
     {"type": "merge", "fleet": 8, "into": 7}              # both docked at the same port
     {"type": "split", "fleet": 7, "ships": [101, 102]}    # those ships form a new fleet
+
+Factions and diplomacy (M4). A *party* is a faction, or a player in no faction.
+``target``/``to`` may name a player or a faction; it means that player's party::
+
+    {"type": "found_faction", "faction_type": "kingdom", "name": "Saltreach"}
+    {"type": "invite", "player": 41}                 # Monarch, or any Commonwealth member
+    {"type": "join", "faction": 300}                 # needs an invite
+    {"type": "leave"}
+    {"type": "kick", "player": 41}                   # faction action
+    {"type": "set_tax", "rate": 0.15}                # faction action
+    {"type": "faction_transfer", "to": 41, "amount": 100}   # treasury -> a member (action)
+    {"type": "propose", "action": {...any faction action order...}}   # Commonwealth
+    {"type": "vote", "proposal": 77, "yes": true}
+    {"type": "propose_treaty", "to": 300,
+     "clauses": {"nap": 20, "alliance": true, "mutual_defense": true, "peace": true,
+                 "tribute": {"amount": 10, "payer": "me", "tides": 10}}}
+    {"type": "propose_treaty", "to": 300, "clauses": {"protection": {"protector": "them"},
+     "tribute": {"amount": 5, "payer": "me", "tides": 20}}}      # a protection contract
+    {"type": "accept_treaty", "treaty": 88}
+    {"type": "break_treaty", "treaty": 88}
+
+Faction actions (declare_war, offer_peace, propose/accept/break_treaty, set_tax, kick,
+faction_transfer) are taken by an independent for themselves, by a Kingdom's Monarch for
+the Kingdom, and by a Commonwealth only through a passed ``propose``.
 """
 
 from __future__ import annotations
@@ -87,6 +111,18 @@ ORDER_TYPES = (
     "respawn",
     "merge",
     "split",
+    "found_faction",
+    "invite",
+    "join",
+    "leave",
+    "kick",
+    "set_tax",
+    "faction_transfer",
+    "propose",
+    "vote",
+    "propose_treaty",
+    "accept_treaty",
+    "break_treaty",
 )
 
 # Which Tide phase resolves each order type (docs/02 2.4).
@@ -113,6 +149,18 @@ ORDER_PHASE = {
     "respawn": 13,
     "merge": 7,
     "split": 7,
+    "found_faction": 2,
+    "invite": 2,
+    "join": 2,
+    "leave": 2,
+    "kick": 2,
+    "set_tax": 2,
+    "faction_transfer": 2,
+    "propose": 2,
+    "vote": 2,
+    "propose_treaty": 1,
+    "accept_treaty": 1,
+    "break_treaty": 1,
     "post_order": 7,
     "cancel_order": 7,
     "set_priorities": 8,
@@ -127,6 +175,16 @@ ORDER_PHASE = {
 }
 
 ISLAND_ORDERS = ("build", "upgrade", "demolish", "upgrade_hall", "build_ship", "set_priorities")
+FACTION_ACTIONS = (
+    "declare_war",
+    "offer_peace",
+    "propose_treaty",
+    "accept_treaty",
+    "break_treaty",
+    "set_tax",
+    "kick",
+    "faction_transfer",
+)
 MISSION_ORDERS = (
     "raid",
     "occupy",
@@ -234,9 +292,21 @@ def bank_fee(amount: int, balance: Balance, kind: str) -> int:
     return mul(amount, balance.m("bank", f"{kind}_fee"))
 
 
-def validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -> list[str]:
-    """Return a list of problems with the order (empty list = valid right now)."""
+def validate(
+    world: World, balance: Balance, pid: int, order: dict[str, Any], as_party: bool = False
+) -> list[str]:
+    """Return a list of problems with the order (empty list = valid right now).
+
+    ``as_party`` skips the "may you act for your party" check; it is used for proposals
+    that a Commonwealth has voted through.
+    """
     try:
+        if order.get("type") in FACTION_ACTIONS and not as_party:
+            from tidewatch.rules.factions import can_act_for_party
+
+            ok, why = can_act_for_party(world, pid)
+            if not ok:
+                return [why]
         return _validate(world, balance, pid, order)
     except OrderError as exc:
         return [str(exc)]
@@ -327,6 +397,21 @@ def _validate(world: World, balance: Balance, pid: int, order: dict[str, Any]) -
         return []
     if otype in ("declare_war", "offer_peace"):
         return _validate_diplomacy(world, pid, order, otype)
+    if otype in (
+        "found_faction",
+        "invite",
+        "join",
+        "leave",
+        "kick",
+        "set_tax",
+        "faction_transfer",
+        "propose",
+        "vote",
+        "propose_treaty",
+        "accept_treaty",
+        "break_treaty",
+    ):
+        return _validate_faction(world, balance, pid, order, otype)
     if otype == "fleet_options" or otype in MISSION_ORDERS:
         return _validate_military(world, balance, pid, order, otype)
     if otype in ("move", "load", "unload"):
@@ -467,21 +552,201 @@ def _validate_island_order(
     return []
 
 
-def _validate_diplomacy(world: World, pid: int, order: dict[str, Any], otype: str) -> list[str]:
-    from tidewatch.rules.diplomacy import announced, at_war, is_protected
+def _target_party(world: World, pid: int, raw: Any) -> int:
+    from tidewatch.rules.diplomacy import party_members, party_of
 
-    target = _int(order, "target")
-    other = world.players.get(target)
-    if other is None or target == pid or other.state in ("departed",):
-        return [f"no such captain {target}"]
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise OrderError("the target must be a player or faction id")
+    party = party_of(world, raw)
+    if not party_members(world, party):
+        raise OrderError(f"no such captain or faction {raw}")
+    if party == party_of(world, pid):
+        raise OrderError("that is your own side")
+    return party
+
+
+def _validate_diplomacy(world: World, pid: int, order: dict[str, Any], otype: str) -> list[str]:
+    from tidewatch.rules.diplomacy import announced, at_war, party_name, party_protected
+
+    target = _target_party(world, pid, order.get("target"))
+    name = party_name(world, target)
     if otype == "declare_war":
         if at_war(world, pid, target) or announced(world, pid, target):
-            return [f"you are already at war with {other.name}"]
-        if is_protected(world, target):
-            return [f"{other.name} is under a Harbor Charter until Tide {other.protected_until}"]
+            return [f"you are already at war with {name}"]
+        if party_protected(world, target):
+            return [f"{name} is under a Harbor Charter"]
         return []
     if not at_war(world, pid, target):
-        return [f"you are not at war with {other.name}"]
+        return [f"you are not at war with {name}"]
+    return []
+
+
+def _validate_faction(
+    world: World, balance: Balance, pid: int, order: dict[str, Any], otype: str
+) -> list[str]:
+    from tidewatch.rules import diplomacy as dip
+    from tidewatch.rules.factions import faction_of
+
+    player = world.players[pid]
+    fac = faction_of(world, pid)
+    types = balance.factions["types"]
+    if otype == "found_faction":
+        ftype = _str(order, "faction_type")
+        if ftype not in types:
+            return [f"faction_type must be one of {', '.join(types)}"]
+        name = _str(order, "name")
+        if len(name) > 40:
+            return ["name is too long (40 characters max)"]
+        if any(
+            f.name.lower() == name.lower() and f.state != "dissolved"
+            for f in world.factions.values()
+        ):
+            return [f"a faction called {name} already exists"]
+        if fac is not None:
+            return ["leave your faction first"]
+        if dip.enemy_parties(world, pid):
+            return ["make peace before founding a faction"]
+        cost = fp(types[ftype]["founding_cost"])
+        if player.bank_gold < cost:
+            return [f"founding a {ftype} costs {cost // 1000} gold (Bank)"]
+        return []
+    if otype == "join":
+        target = world.factions.get(_int(order, "faction"))
+        if target is None or target.state == "dissolved":
+            return ["no such faction"]
+        if fac is not None:
+            return ["leave your current faction first"]
+        if pid not in target.invites:
+            return [f"you need an invitation to join {target.name}"]
+        cooldown = int(balance.factions["join_cooldown"])
+        if (
+            player.left_faction_tide is not None
+            and world.tide - player.left_faction_tide < cooldown
+        ):
+            return [f"you left a faction recently; wait {cooldown} Tides"]
+        if dip.enemy_parties(world, pid):
+            return ["make peace before joining a faction"]
+        return []
+    if otype == "vote":
+        pr = world.proposals.get(_int(order, "proposal"))
+        if pr is None or fac is None or int(pr["faction"]) != fac.id:
+            return ["no such proposal in your faction"]
+        if not isinstance(order.get("yes"), bool):
+            raise OrderError("'yes' must be true or false")
+        return []
+    if fac is None and otype in (
+        "invite",
+        "leave",
+        "kick",
+        "set_tax",
+        "faction_transfer",
+        "propose",
+    ):
+        return ["you are not in a faction"]
+    if otype == "leave":
+        return []
+    if otype == "invite":
+        assert fac is not None
+        target = _int(order, "player")
+        tp = world.players.get(target)
+        if tp is None or tp.state not in ("active", "idle"):
+            return ["no such captain"]
+        if tp.faction is not None:
+            return [f"{tp.name} is already in a faction"]
+        if fac.type == "kingdom" and fac.leader != pid:
+            return [f"only the Monarch of {fac.name} can invite"]
+        return []
+    if otype == "propose":
+        assert fac is not None
+        if fac.type != "commonwealth" or fac.state != "active":
+            return ["only an established Commonwealth votes on proposals"]
+        action = order.get("action")
+        if not isinstance(action, dict) or action.get("type") not in FACTION_ACTIONS:
+            return [f"the action must be one of {', '.join(FACTION_ACTIONS)}"]
+        return validate(world, balance, pid, action, as_party=True)
+    if otype == "kick":
+        assert fac is not None
+        target = _int(order, "player")
+        if target not in fac.members or target == pid:
+            return ["that captain is not a (different) member"]
+        return []
+    if otype == "set_tax":
+        assert fac is not None
+        rate = order.get("rate")
+        if isinstance(rate, bool) or not isinstance(rate, int | float):
+            raise OrderError("'rate' must be a number like 0.15")
+        if not 0 <= fp(rate) <= fp(types[fac.type]["max_tax"]):
+            return [f"tax must be between 0 and {types[fac.type]['max_tax']}"]
+        return []
+    if otype == "faction_transfer":
+        assert fac is not None
+        to = _int(order, "to")
+        if to not in fac.members:
+            return ["you can only pay faction members from the treasury"]
+        if fac.treasury < _amount(order, "amount"):
+            return ["not enough gold in the treasury"]
+        return []
+    mine = dip.party_of(world, pid)
+    if otype == "propose_treaty":
+        to = _target_party(world, pid, order.get("to"))
+        clauses = order.get("clauses")
+        if not isinstance(clauses, dict) or not clauses:
+            raise OrderError("'clauses' must be an object")
+        allowed = {
+            "peace",
+            "nap",
+            "alliance",
+            "mutual_defense",
+            "tribute",
+            "protection",
+            "duration",
+        }
+        bad = set(clauses) - allowed
+        if bad:
+            return [f"unknown clauses {sorted(bad)}; use {sorted(allowed)}"]
+        max_d = int(balance.factions["treaties"]["max_duration"])
+        if "nap" in clauses and not (
+            isinstance(clauses["nap"], int) and 1 <= clauses["nap"] <= max_d
+        ):
+            return [f"'nap' is a number of Tides, 1 to {max_d}"]
+        if clauses.get("peace") and not dip.parties_at_war(world, mine, to):
+            return ["a peace clause needs a war to end"]
+        if (
+            (clauses.get("alliance") or clauses.get("nap"))
+            and dip.parties_at_war(world, mine, to)
+            and not clauses.get("peace")
+        ):
+            return ["you are at war: include 'peace': true"]
+        if "protection" in clauses:
+            pr = clauses["protection"]
+            if not isinstance(pr, dict) or pr.get("protector") not in ("me", "them"):
+                return ["protection needs {'protector': 'me' or 'them'}"]
+            protected = to if pr["protector"] == "me" else mine
+            if dip.is_faction(world, protected):
+                return ["only independent captains can be protected"]
+            if "duration" not in clauses and "tribute" not in clauses:
+                return ["a protection contract needs a 'duration' or a 'tribute'"]
+        if "duration" in clauses and not (
+            isinstance(clauses["duration"], int) and 1 <= clauses["duration"] <= max_d
+        ):
+            return [f"'duration' must be 1 to {max_d} Tides"]
+        if "tribute" in clauses:
+            tr = clauses["tribute"]
+            if not isinstance(tr, dict) or tr.get("payer") not in ("me", "them"):
+                return ["tribute needs 'amount', 'payer' ('me' or 'them') and 'tides'"]
+            if not (isinstance(tr.get("tides"), int) and 1 <= tr["tides"] <= max_d):
+                return [f"tribute 'tides' must be 1 to {max_d}"]
+            _amount(tr, "amount")
+        return []
+    t = world.treaties.get(_int(order, "treaty"))
+    if t is None or mine not in t["parties"]:
+        return ["no such treaty involving you"]
+    if otype == "accept_treaty":
+        if t["state"] != "proposed" or int(t["proposed_by"]) == mine:
+            return ["that treaty is not waiting for your acceptance"]
+        return []
+    if t["state"] != "active":
+        return ["that treaty is not in force"]
     return []
 
 
@@ -617,6 +882,18 @@ _KEEP = {
     "respawn": (),
     "merge": ("fleet", "into"),
     "split": ("fleet", "ships"),
+    "found_faction": ("faction_type", "name"),
+    "invite": ("player",),
+    "join": ("faction",),
+    "leave": (),
+    "kick": ("player",),
+    "set_tax": ("rate",),
+    "faction_transfer": ("to", "amount"),
+    "propose": ("action",),
+    "vote": ("proposal", "yes"),
+    "propose_treaty": ("to", "clauses"),
+    "accept_treaty": ("treaty",),
+    "break_treaty": ("treaty",),
 }
 
 

@@ -12,11 +12,11 @@ from typing import Any
 
 from tidewatch.balance import Balance
 from tidewatch.engine.dispatch import Dispatch, IslandSummary
-from tidewatch.fixed import fmt, fp, mul
+from tidewatch.fixed import Q, fmt, fp, mul
 from tidewatch.hexgrid import distance
 from tidewatch.model import Fleet, World
 from tidewatch.rng import Rng
-from tidewatch.rules import bank, combat, conquest, diplomacy, freight, market, raids
+from tidewatch.rules import bank, combat, conquest, diplomacy, factions, freight, market, raids
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
 from tidewatch.rules.buildings import add_goods, bank_for, housing_cap, storage_cap
@@ -87,6 +87,8 @@ def phase_lock(ctx: TideContext) -> None:
     for _, isl in sorted(w.islands.items()):
         ctx.treasury_before[isl.id] = isl.treasury
     for pid in sorted(w.pending_orders):
+        if w.pending_orders[pid] and pid in w.players:
+            w.players[pid].last_active_tide = ctx.tide
         for order in w.pending_orders[pid]:
             phase = ords.ORDER_PHASE.get(str(order.get("type")), 0)
             if phase == 0:
@@ -96,16 +98,116 @@ def phase_lock(ctx: TideContext) -> None:
     w.pending_orders = {}
 
 
+def execute_party_action(ctx: TideContext, actor: int, order: dict[str, Any]) -> None:
+    """Carry out a faction action for the actor's party (Monarch order or passed vote)."""
+    w, b = ctx.world, ctx.balance
+    party = diplomacy.party_of(w, actor)
+    kind = order["type"]
+    if kind in ("declare_war", "offer_peace"):
+        target = diplomacy.party_of(w, int(order["target"]))
+        if kind == "declare_war":
+            diplomacy.declare_war(w, party, target, ctx.tide, ctx.log, b, by_player=actor)
+        else:
+            diplomacy.offer_peace(w, party, target, ctx.tide, ctx.log)
+    elif kind == "propose_treaty":
+        to = diplomacy.party_of(w, int(order["to"]))
+        clauses = dict(order["clauses"])
+        if "tribute" in clauses:
+            tr = dict(clauses["tribute"])
+            tr["payer"] = party if tr["payer"] == "me" else to
+            tr["amount"] = fp(tr["amount"])
+            clauses["tribute"] = tr
+        if "protection" in clauses:
+            clauses["protection"] = {
+                "protector": party if clauses["protection"]["protector"] == "me" else to
+            }
+        diplomacy.propose_treaty(w, party, to, clauses, ctx.tide, ctx.log)
+    elif kind == "accept_treaty":
+        diplomacy.accept_treaty(w, int(order["treaty"]), ctx.tide, ctx.log)
+    elif kind == "break_treaty":
+        diplomacy.break_treaty(w, int(order["treaty"]), party, ctx.tide, ctx.log, b)
+    else:
+        fac = factions.faction_of(w, actor)
+        assert fac is not None
+        if kind == "set_tax":
+            fac.tax_rate = fp(order["rate"])
+            diplomacy.log_party(
+                w,
+                ctx.log,
+                fac.id,
+                ECONOMY,
+                f"{fac.name} tax rate is now {fmt(fac.tax_rate * 100, 0)}%",
+            )
+        elif kind == "kick":
+            factions.leave(w, int(order["player"]), ctx.tide, ctx.log, kicked=True)
+        elif kind == "faction_transfer":
+            amount = fp(order["amount"])
+            fac.treasury -= amount
+            w.players[int(order["to"])].bank_gold += amount
+            diplomacy.log_party(
+                w,
+                ctx.log,
+                fac.id,
+                ECONOMY,
+                f"{fac.name} paid {fmt(amount)} gold to {w.players[int(order['to'])].name}",
+            )
+
+
 def phase_diplomacy(ctx: TideContext) -> None:
     w = ctx.world
     diplomacy.activate_wars(w, ctx.tide, ctx.log)
+    diplomacy.expire_treaties(w, ctx.tide, ctx.log)
     for pid, order in ctx.orders_for(1):
         if not ctx.revalidate(pid, order):
             continue
-        if order["type"] == "declare_war":
-            diplomacy.declare_war(w, pid, order["target"], ctx.tide, ctx.log)
+        execute_party_action(ctx, pid, order)
+
+
+def phase_governance(ctx: TideContext) -> None:
+    w, b = ctx.world, ctx.balance
+    for pid, order in ctx.orders_for(2):
+        if not ctx.revalidate(pid, order):
+            continue
+        kind = order["type"]
+        if kind == "found_faction":
+            factions.found(w, b, pid, order["faction_type"], order["name"], ctx.tide, ctx.log)
+        elif kind == "invite":
+            fac = factions.faction_of(w, pid)
+            assert fac is not None
+            factions.invite(w, fac, int(order["player"]), ctx.tide, ctx.log)
+            ctx.log.add(
+                pid, ORDERS, f"Invited {w.players[int(order['player'])].name} to {fac.name}"
+            )
+        elif kind == "join":
+            factions.join(w, b, pid, w.factions[int(order["faction"])], ctx.tide, ctx.log)
+        elif kind == "leave":
+            factions.leave(w, pid, ctx.tide, ctx.log)
+        elif kind == "propose":
+            fac = factions.faction_of(w, pid)
+            assert fac is not None
+            action = ords.normalize(w, b, order["action"])
+            factions.open_proposal(w, b, fac, pid, action["type"], action, ctx.tide, ctx.log)
+        elif kind == "vote":
+            factions.vote(w, pid, int(order["proposal"]), bool(order["yes"]))
         else:
-            diplomacy.offer_peace(w, pid, order["target"], ctx.tide, ctx.log)
+            execute_party_action(ctx, pid, order)
+
+    def run_passed(fac: Any, by: int, _kind: str, action: dict[str, Any]) -> None:
+        actor = by if by in fac.members else (fac.members[0] if fac.members else by)
+        errors = ords.validate(w, b, actor, action, as_party=True)
+        if errors:
+            diplomacy.log_party(
+                w,
+                ctx.log,
+                fac.id,
+                ORDERS,
+                f"A passed proposal could not be carried out: {'; '.join(errors)}",
+            )
+            return
+        execute_party_action(ctx, actor, action)
+
+    factions.resolve_proposals(w, b, ctx.tide, ctx.log, run_passed)
+    factions.governance(w, b, ctx.tide, ctx.log)
 
 
 def _hostile_fn(world: World) -> Callable[[int, int], bool]:
@@ -286,18 +388,28 @@ def phase_sea_combat(ctx: TideContext) -> None:
         if k in seen:
             continue
         seen.add(k)
-        side = {
-            pid: [
+
+        def side_of(pid: int, enemy: int, h: Any = c.hex) -> list[Fleet]:
+            # The player's fleets, plus those of faction-mates and allies at war with
+            # the enemy, all in this hex and free (docs/08: allies fight together).
+            mine = diplomacy.party_of(w, pid)
+            return [
                 f
                 for _, f in sorted(w.fleets.items())
-                if f.owner == pid
-                and f.hex == c.hex
+                if f.hex == h
                 and f.battle is None
                 and f.ships
-                and (f.docked_island is None)
+                and f.docked_island is None
+                and (
+                    f.owner == pid
+                    or (
+                        diplomacy.allied(w, diplomacy.party_of(w, f.owner), mine, ctx.tide)
+                        and diplomacy.hostile(w, f.owner, enemy)
+                    )
+                )
             ]
-            for pid in (c.a, c.b)
-        }
+
+        side = {c.a: side_of(c.a, c.b), c.b: side_of(c.b, c.a)}
         fa, fb = side[c.a], side[c.b]
         if not fa or not fb:
             continue
@@ -355,6 +467,17 @@ def phase_sea_combat(ctx: TideContext) -> None:
                 b=out.b,
             )
     ctx.battles = outcomes
+    per_hull = fp(b.factions["fp"]["per_hull_damage"])
+    win = fp(b.factions["fp"]["battle_win"])
+    for out in outcomes:
+        dealt_a = sum(r.damage_by_a for r in out.rounds)
+        dealt_b = sum(r.damage_by_b for r in out.rounds)
+        factions.award_fp(
+            w, out.a, dealt_a * per_hull + (win if out.result.startswith("b_") else 0)
+        )
+        factions.award_fp(
+            w, out.b, dealt_b * per_hull + (win if out.result.startswith("a_") else 0)
+        )
 
 
 def phase_island_actions(ctx: TideContext) -> None:
@@ -375,7 +498,10 @@ def phase_island_actions(ctx: TideContext) -> None:
             )
             fleet.mission = None
             continue
-        ctx.raids.append(raids.resolve_raid(w, b, fleet, isl, ctx.tide, ctx.log))
+        result = raids.resolve_raid(w, b, fleet, isl, ctx.tide, ctx.log)
+        ctx.raids.append(result)
+        if result.landed and not result.won:
+            factions.award_fp(w, isl.owner, fp(b.factions["fp"]["defend_island"]))
     conquest.process_occupations(w, b, ctx.tide, ctx.log)
     conquest.process_colonies(w, b, ctx.tide, ctx.log)
     ctx.blockaded = raids.update_blockades(w, b, ctx.tide, ctx.log)
@@ -546,7 +672,7 @@ def phase_production(ctx: TideContext) -> None:
             if isl.owner not in extra_cache:
                 extra_cache[isl.owner] = extra_islands(w, isl.owner, b)
             extra = extra_cache[isl.owner]
-        res = run_production(isl, b, extra, ctx.tide)
+        res = run_production(isl, b, extra, ctx.tide, factions.bonus(w, b, isl.owner, "production"))
         ctx.production[isl.id] = res
         if res.wasted:
             ctx.log.add(isl.owner, ECONOMY, f"{isl.name}: storage full, some goods were lost")
@@ -560,7 +686,16 @@ def phase_construction(ctx: TideContext) -> None:
         isl = w.islands[order["island"]]
         otype = order["type"]
         if otype == "train":
-            n = raids.start_training(isl, order["unit"], int(order["count"]), b)
+            n = raids.start_training(
+                isl,
+                order["unit"],
+                int(order["count"]),
+                b,
+                # Kingdoms train soldiers in half the time (a multiplier, not a bonus).
+                (factions.bonus(w, b, pid, "soldier_training_time") or Q)
+                if order["unit"] == "soldier"
+                else Q,
+            )
             ctx.log.add(pid, ORDERS, f"{isl.name}: training {n} {order['unit']}s")
             continue
         if otype == "build":
@@ -618,6 +753,8 @@ def phase_population(ctx: TideContext) -> None:
             crew_food_from_island=crew_food.get(isl.id, 0),
             extra_islands=extra,
             tide=ctx.tide,
+            growth_bonus=factions.bonus(w, b, isl.owner, "growth"),
+            happiness_bonus=factions.tax_happiness(w, b, isl.owner),
         )
         ctx.population[isl.id] = res
         if res.starving:
@@ -669,6 +806,12 @@ def phase_economy(ctx: TideContext) -> None:
             got = bank.transfer(player, to, amount, b)
             ctx.log.add(pid, ECONOMY, f"Sent {fmt(got)} gold to {to.name}")
             ctx.log.add(to.id, ECONOMY, f"Received {fmt(got)} gold from {player.name}")
+    factions.collect_taxes(
+        w, b, {iid: led.commerce for iid, led in ctx.ledgers.items()}, ctx.tide, ctx.log
+    )
+    diplomacy.pay_tributes(w, ctx.tide, ctx.log)
+    factions.decay_fp(w, b)
+    diplomacy.decay_infamy(w, b)
     for pid, paid in sorted(bank.free_port_storage_fees(w, b).items()):
         if paid:
             ctx.log.add(pid, ECONOMY, f"Free Port storage rent: {fmt(paid)} gold")
@@ -735,7 +878,7 @@ def _noop(ctx: TideContext) -> None:
 PHASE_FUNCS: dict[int, Callable[[TideContext], None]] = {
     0: phase_lock,
     1: phase_diplomacy,
-    2: _noop,
+    2: phase_governance,
     3: phase_movement,
     4: _noop,
     5: phase_sea_combat,
