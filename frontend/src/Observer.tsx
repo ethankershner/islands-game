@@ -1,0 +1,512 @@
+// Watch the world: a simulation that turns the Tide by itself, with the whole world in
+// view (dev only). Pause, step, or change the pace; switch chart views and panels while
+// it runs to see powers rise and fall, wars break out, and prices move.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type ObserverFleet, type ObserverSummary, type PriceRow, type Rules, type WorldMap } from "./api";
+import { type Layer, partyColor } from "./chartLayers";
+import type { Hex } from "./hex";
+import { type Fit, MapView } from "./MapView";
+import { ProfilePanel, priceLine } from "./views";
+
+type Tab = "world" | "chronicle" | "trade" | "powers";
+const SPEEDS = [0.5, 1, 2, 5, 10];
+const HISTORY = 400; // Tides of history kept for the charts
+const LAYERS: [Layer, string][] = [
+  ["chart", "Chart"],
+  ["political", "Political"],
+  ["trade", "Trade"],
+];
+
+/** A Tide's worth of numbers for the history charts. */
+interface Point {
+  tide: number;
+  islands: Record<number, number>;
+  pop: number;
+  gold: number;
+  warships: number;
+  wars: number;
+  prices: Record<string, number | null>;
+}
+
+const toPoint = (s: ObserverSummary): Point => ({
+  tide: s.tide,
+  islands: Object.fromEntries(s.powers.map((p) => [p.party, p.islands])),
+  pop: s.totals.pop,
+  gold: s.totals.gold,
+  warships: s.totals.warships,
+  wars: s.wars.length,
+  prices: Object.fromEntries(
+    Object.entries(s.prices).map(([r, v]) => [r, v.company_sells === null ? null : Number(v.company_sells)]),
+  ),
+});
+
+const color = (party: number) => partyColor({ id: party, relation: "neutral" }, party);
+
+export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void }) {
+  const [sum, setSum] = useState<ObserverSummary | null>(null);
+  const [history, setHistory] = useState<Point[]>([]);
+  const [map, setMap] = useState<WorldMap | null>(null);
+  const [fleets, setFleets] = useState<ObserverFleet[]>([]);
+  const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [layer, setLayer] = useState<Layer>("political");
+  const [tab, setTab] = useState<Tab>("world");
+  const [good, setGood] = useState("food");
+  const [priceRows, setPriceRows] = useState<PriceRow[] | null>(null);
+  const [profile, setProfile] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Hex | null>(null);
+  const [focus, setFocus] = useState<Hex | null>([0, 0]);
+  const [fit, setFit] = useState<Fit>({ n: 0, to: "world" });
+  const latest = useRef({ good, layer, tab });
+  latest.current = { good, layer, tab };
+
+  const load = useCallback(async () => {
+    const { good: g, layer: l, tab: t } = latest.current;
+    const [s, m, f, pr] = await Promise.all([
+      api.observer(),
+      api.map(),
+      api.observerFleets(),
+      l === "trade" || t === "trade" ? api.observerPrices(g) : Promise.resolve(null),
+    ]);
+    setSum(s);
+    setMap(m);
+    setFleets(f);
+    if (pr) setPriceRows(pr.ports);
+    setHistory((h) => {
+      const rest = h.filter((x) => x.tide < s.tide);
+      return [...rest, toPoint(s)].slice(-HISTORY);
+    });
+  }, []);
+
+  useEffect(() => {
+    load().catch((e: Error) => setError(e.message));
+  }, [load]);
+
+  useEffect(() => {
+    if (layer === "trade" || tab === "trade") api.observerPrices(good).then((r) => setPriceRows(r.ports), () => {});
+  }, [good, layer, tab]);
+
+  const step = useCallback(
+    async (n = 1) => {
+      setBusy(true);
+      try {
+        await api.simulate(n);
+        await load();
+        setError("");
+      } catch (e) {
+        setError((e as Error).message);
+        setRunning(false);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
+  // The clock: one Tide per beat at the chosen pace; at high speed, several Tides per call.
+  useEffect(() => {
+    if (!running) return;
+    let stop = false;
+    let timer = 0;
+    const beat = async () => {
+      const t0 = performance.now();
+      await step(speed > 5 ? 2 : 1);
+      if (stop) return;
+      const per = (speed > 5 ? 2000 : 1000) / speed;
+      timer = window.setTimeout(beat, Math.max(0, per - (performance.now() - t0)));
+    };
+    beat();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [running, speed, step]);
+
+  // Frame the whole world once the chart is on screen.
+  const ready = !!map;
+  useEffect(() => {
+    if (ready) setFit((f) => (f.n === 0 ? { n: 1, to: "world" } : f));
+  }, [ready]);
+
+  if (!sum || !map) return <div className="splash">{error || "Raising the spyglass…"}</div>;
+
+  const prices = new Map((priceRows ?? []).map((r) => [r.port, priceLine(r)] as [number, string]));
+  const traffic = fleets
+    .filter((f) => f.docked === null)
+    .map((f) => ({ hex: f.hex, color: color(f.party), ships: f.ships, warships: f.warships, heading: f.heading }));
+  const top = sum.powers.slice(0, 8);
+  const recent = [...sum.chronicle].reverse();
+
+  return (
+    <div className="app observer">
+      <header className="bar">
+        <strong className="logo">Tidewatch</strong>
+        <span className="pill">Observer · Tide {sum.tide}</span>
+        <span className="spacer" />
+        <button className="primary" onClick={() => setRunning((r) => !r)} aria-pressed={running}>
+          {running ? "❚❚ Pause" : "▶ Run"}
+        </button>
+        <button disabled={running || busy} onClick={() => step(1)}>
+          Step
+        </button>
+        <label className="pace">
+          <span className="muted">Pace</span>
+          <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Tides per second">
+            {SPEEDS.map((s) => (
+              <option key={s} value={s}>
+                {s} Tide{s === 1 ? "" : "s"}/s
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={onLeave} title="Back to choosing a captain">
+          Leave
+        </button>
+      </header>
+      <main className="body">
+        <div className="stage stage-chart">
+          <MapView
+            radius={map.radius}
+            charted={null}
+            islands={map.islands}
+            me={-1}
+            fleets={[]}
+            sightings={[]}
+            pending={[]}
+            tide={sum.tide}
+            selected={selected}
+            selectedFleet={null}
+            picking={false}
+            focus={focus}
+            fit={fit}
+            onSelect={(h) => {
+              setSelected(h);
+              const isl = map.islands.find((i) => i.hex[0] === h[0] && i.hex[1] === h[1]);
+              if (isl?.owner != null && !isl.free_port) {
+                setProfile(isl.owner);
+                setTab("powers");
+              }
+            }}
+            layer={layer}
+            parties={map.parties}
+            lookouts={[]}
+            ports={priceRows ? priceRows.map((r) => r.port) : map.islands.filter((i) => i.free_port).map((i) => i.id)}
+            prices={layer === "trade" ? prices : new Map()}
+            traffic={traffic}
+          />
+          <div className="layers" role="tablist" aria-label="Chart view">
+            {LAYERS.map(([l, label]) => (
+              <button key={l} role="tab" aria-selected={layer === l} className={layer === l ? "on" : ""} onClick={() => setLayer(l)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="zoomer">
+            <button onClick={() => setFit((f) => ({ n: f.n + 1, to: "world" }))}>Whole world</button>
+          </div>
+          {recent.length > 0 && (
+            <div className="ticker" aria-live="polite">
+              {recent.slice(0, 3).map((c, i) => (
+                <div key={`${c.tide}-${i}`} className={c.tide === sum.tide ? "fresh" : ""}>
+                  <span className="muted">T{c.tide}</span> {c.text}
+                </div>
+              ))}
+            </div>
+          )}
+          {error && <div className="toast toast-error">{error}</div>}
+        </div>
+        <aside className="panel">
+          <nav className="tabs" role="tablist">
+            {(
+              [
+                ["world", "World"],
+                ["chronicle", "Chronicle"],
+                ["trade", "Trade"],
+                ["powers", "Powers"],
+              ] as [Tab, string][]
+            ).map(([t, label]) => (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                className={tab === t ? "tab active" : "tab"}
+                onClick={() => {
+                  setTab(t);
+                  if (t === "powers") setProfile(null);
+                  if (t === "trade") setLayer("trade");
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="panel-body">
+            {tab === "world" && (
+              <div>
+                <div className="stats">
+                  <Stat label="Islands held" value={`${sum.totals.islands_held}/${sum.totals.islands}`} />
+                  <Stat label="People" value={sum.totals.pop} />
+                  <Stat label="Warships" value={sum.totals.warships} />
+                  <Stat label="Wars" value={sum.wars.length} />
+                </div>
+                <h4>Islands held, by power</h4>
+                <LineChart
+                  history={history}
+                  series={top.map((p) => ({ name: p.name, color: color(p.party), get: (pt) => pt.islands[p.party] ?? 0 }))}
+                />
+                <div className="chart-key">
+                  {top.map((p) => (
+                    <span key={p.party}>
+                      <span className="swatch" style={{ background: color(p.party) }} /> {p.name}
+                    </span>
+                  ))}
+                </div>
+                <h4>People, warships and wars</h4>
+                <LineChart
+                  history={history}
+                  series={[{ name: "People", color: "#3a2410", get: (pt) => pt.pop }]}
+                  height={60}
+                />
+                <LineChart
+                  history={history}
+                  series={[
+                    { name: "Warships", color: "#6a4a28", get: (pt) => pt.warships },
+                    { name: "Wars", color: "#8a2418", get: (pt) => pt.wars * 10 },
+                  ]}
+                  height={60}
+                  note="warships · wars ×10"
+                />
+                <h4>Powers</h4>
+                <table className="market">
+                  <thead>
+                    <tr>
+                      <th>Power</th>
+                      <th>Isl.</th>
+                      <th>Pop</th>
+                      <th>Gold</th>
+                      <th>Ships</th>
+                      <th>War</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sum.powers.map((p) => (
+                      <tr key={p.party} className="clickable" onClick={() => setTab("powers")}>
+                        <td>
+                          <span className="swatch" style={{ background: color(p.party) }} /> {p.name}
+                          {p.faction && <span className="muted"> ({p.captains})</span>}
+                        </td>
+                        <td>{p.islands}</td>
+                        <td>{p.pop}</td>
+                        <td>{p.gold}</td>
+                        <td>{p.ships}</td>
+                        <td>{p.warships}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <h4>Wars</h4>
+                {sum.wars.length === 0 && <p className="muted">The seas are at peace.</p>}
+                <ul className="list">
+                  {sum.wars.map((w) => (
+                    <li key={`${w.a}:${w.b}`}>
+                      <span>
+                        <span className="swatch" style={{ background: color(w.a) }} /> {w.a_name} ⚔{" "}
+                        <span className="swatch" style={{ background: color(w.b) }} /> {w.b_name}
+                      </span>
+                      <span className="muted">since T{w.since}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tab === "chronicle" && (
+              <div>
+                <h2>The Chronicle</h2>
+                {recent.length === 0 && <p className="muted">Nothing of note yet. Let the Tides turn.</p>}
+                <ul className="list">
+                  {recent.map((c, i) => (
+                    <li key={`${c.tide}-${i}`}>
+                      <span>
+                        <span className="muted">T{c.tide}</span> {c.text}
+                      </span>
+                      <span className={`tag tag-${c.kind === "war_declared" || c.kind === "battle" || c.kind === "island_taken" ? "war" : "neutral"}`}>
+                        {c.kind.replace(/_/g, " ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tab === "trade" && (
+              <div>
+                <h2>Trade</h2>
+                <p className="muted">
+                  Company selling price, averaged over the Free Ports; volume traded this Tide. {sum.totals.open_orders} open
+                  captains' orders.
+                </p>
+                <table className="market">
+                  <thead>
+                    <tr>
+                      <th>Good</th>
+                      <th>Price</th>
+                      <th>Trend</th>
+                      <th>Vol.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rules.resources.map((r) => (
+                      <tr key={r} className={`clickable${r === good ? " picked" : ""}`} onClick={() => setGood(r)}>
+                        <td>{r}</td>
+                        <td>{sum.prices[r]?.company_sells ?? "–"}</td>
+                        <td>
+                          <Spark values={history.map((h) => h.prices[r] ?? null)} />
+                        </td>
+                        <td>{Number(sum.prices[r]?.volume ?? 0) > 0 ? sum.prices[r].volume : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <h4>{good} at every Exchange</h4>
+                {!priceRows && <p className="muted">Loading…</p>}
+                <ul className="list">
+                  {(priceRows ?? []).map((r) => (
+                    <li
+                      key={r.port}
+                      className="clickable"
+                      onClick={() => {
+                        setFocus(r.hex);
+                        setSelected(r.hex);
+                      }}
+                    >
+                      <span>{r.name}</span>
+                      <span className="muted">{priceLine(r)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {tab === "powers" &&
+              (profile === null ? (
+                <div>
+                  <h2>Powers</h2>
+                  <p className="muted">Tap a power, or a held island on the chart, to see its captains.</p>
+                  <ul className="list">
+                    {map.parties.map((p) => (
+                      <li key={p.id}>
+                        <span>
+                          <span className="swatch" style={{ background: color(p.id) }} /> <b>{p.name}</b>
+                          <br />
+                          <span className="muted">{p.islands} islands · </span>
+                          {p.captains.map((c, i) => (
+                            <span key={c}>
+                              {i > 0 && ", "}
+                              <button className="link" onClick={() => setProfile(c)}>
+                                {map.islands.find((x) => x.owner === c)?.owner_name ?? `#${c}`}
+                              </button>
+                            </span>
+                          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <ProfilePanel
+                  cid={profile}
+                  pid={null}
+                  tide={sum.tide}
+                  onBack={() => setProfile(null)}
+                  onFocus={(h) => {
+                    setFocus(h);
+                    setSelected(h);
+                  }}
+                  onWrite={() => {}}
+                />
+              ))}
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <span className="stat-value">{value}</span>
+    </div>
+  );
+}
+
+/** A stepped line chart over the Tides watched, in ink on parchment. */
+function LineChart({
+  history,
+  series,
+  height = 110,
+  note,
+}: {
+  history: Point[];
+  series: { name: string; color: string; get: (p: Point) => number }[];
+  height?: number;
+  note?: string;
+}) {
+  const W = 360;
+  const H = height;
+  const pad = 4;
+  if (history.length < 2) return <p className="muted chart-empty">Run the simulation to draw this chart.</p>;
+  const t0 = history[0].tide;
+  const t1 = history[history.length - 1].tide;
+  const max = Math.max(1, ...series.flatMap((s) => history.map(s.get)));
+  const x = (t: number) => pad + ((W - 2 * pad) * (t - t0)) / Math.max(1, t1 - t0);
+  const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
+  const path = (get: (p: Point) => number) =>
+    history
+      .map((p, i) => {
+        const px = Math.round(x(p.tide));
+        const py = Math.round(y(get(p)));
+        return i === 0 ? `M${px},${py}` : `H${px}V${py}`;
+      })
+      .join("");
+  return (
+    <figure className="linechart">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={series.map((s) => s.name).join(", ")}>
+        <rect x="0" y="0" width={W} height={H} className="lc-bg" />
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1={0} x2={W} y1={Math.round(pad + (H - 2 * pad) * f)} y2={Math.round(pad + (H - 2 * pad) * f)} className="lc-grid" />
+        ))}
+        {series.map((s) => (
+          <path key={s.name} d={path(s.get)} fill="none" stroke={s.color} strokeWidth={2} />
+        ))}
+      </svg>
+      <figcaption>
+        <span>T{t0}</span>
+        <span className="muted">
+          max {max}
+          {note ? ` · ${note}` : ""}
+        </span>
+        <span>T{t1}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** A tiny trend line for a table cell. */
+function Spark({ values }: { values: (number | null)[] }) {
+  const v = values.filter((x): x is number => x !== null);
+  if (v.length < 2) return <span className="muted">–</span>;
+  const lo = Math.min(...v);
+  const hi = Math.max(...v);
+  const W = 60;
+  const H = 14;
+  const pts = v.map((n, i) => `${Math.round((W * i) / (v.length - 1))},${Math.round(H - 1 - ((H - 2) * (n - lo)) / Math.max(0.01, hi - lo))}`);
+  const up = v[v.length - 1] >= v[0];
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} shapeRendering="crispEdges" aria-label={up ? "rising" : "falling"}>
+      <polyline points={pts.join(" ")} fill="none" stroke={up ? "#3a2410" : "#8a2418"} strokeWidth={1.5} />
+    </svg>
+  );
+}

@@ -51,6 +51,23 @@
         "8002"
       ],
       "port": 8002
+    },
+    {
+      "name": "tidewatch-sim",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "--project",
+        "backend",
+        "run",
+        "tidewatch",
+        "--world",
+        "worlds/sim-dev",
+        "serve",
+        "--dev",
+        "--port",
+        "8003"
+      ],
+      "port": 8003
     }
   ]
 }

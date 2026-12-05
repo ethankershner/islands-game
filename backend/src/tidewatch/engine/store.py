@@ -48,15 +48,20 @@ def dispatch_dir(world_dir: Path, tide: int) -> Path:
 
 
 def advance(
-    world_dir: Path, world: World, balance: Balance, bots: bool = False
+    world_dir: Path, world: World, balance: Balance, bots: bool = False, archive: bool = True
 ) -> dict[int, Dispatch]:
     """Snapshot, let NPCs (and bots) plan, resolve one Tide, then save state and Dispatches.
 
     The snapshot is taken before computer players plan, so snapshot + human orders
-    replays exactly (NPC planning is deterministic).
+    replays exactly (NPC planning is deterministic). ``archive=False`` (a watched
+    simulation) keeps only the world itself: no snapshot and no Dispatch files.
     """
-    _write(snapshot_path(world_dir, world.tide), world.to_json())
+    if archive:
+        _write(snapshot_path(world_dir, world.tide), world.to_json())
     dispatches = step(world, balance, bots=bots)
+    if not archive:
+        save_world(world_dir, world)
+        return dispatches
     ddir = dispatch_dir(world_dir, world.tide)
     for pid, d in sorted(dispatches.items()):
         _write(ddir / f"{pid}.json", json.dumps(d.to_dict(), sort_keys=True, indent=1) + "\n")

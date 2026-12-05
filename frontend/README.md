@@ -32,6 +32,24 @@ For client development, run `npm run dev` (Vite on :5173, proxying `/api` to :80
 - **Orders** (pending, with cancel), the **Dispatch** (with a first-week checklist and faction invitations you can accept), the **Intel Ledger**, and **Messages**.
 - A phone layout (island or chart over a bottom panel). One light theme; the font is VT323 from Google Fonts, with a monospace fallback offline. Sprites are character grids in `pixel.ts`.
 
+## Watch the world (simulation, dev only)
+
+Run a world by itself and watch it: factions rise and fall, wars break out, prices move.
+
+```
+cd backend
+uv run tidewatch --world ../worlds/sim new-world --seed 7 --players 0 --npcs 30
+uv run tidewatch --world ../worlds/sim serve --dev
+```
+
+Open http://127.0.0.1:8000 and choose **Watch the world** (shown only with `--dev`).
+
+- **Run / Pause / Step**, and a **Pace** of 0.5 to 10 Tides a second. Each beat calls `POST /api/dev/advance?archive=false&bots=true`, which resolves the Tide without writing snapshots or Dispatch files (a long run would otherwise take about 0.5 MB a Tide).
+- The chart shows the whole world and every fleet at sea in its power's colours (warfleets dark-hulled), with **Chart / Political / Trade** views and a ticker of the latest Chronicle events.
+- **World:** islands, people, warships and wars; line charts of islands held per power, people, and warships and wars over the Tides watched; a power table (islands, people, gold, ships, warships); and the wars under way.
+- **Chronicle:** every event, newest first. **Trade:** each good's Company price (average over the Free Ports) with a trend line and this Tide's volume, and one good's prices at every Exchange. **Powers:** each power's captains and their profiles; tap a held island on the chart too.
+- History is kept in the browser while you watch (the last 400 Tides). The observer API (`/api/observer/*`, `rules/observer.py`) shows everything, so it exists only in dev mode.
+
 ## Not yet
 
 - Faction actions (join, vote, treaties), war orders (raid, patrol), and intel share and forge from the client.

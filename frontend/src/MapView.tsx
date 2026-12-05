@@ -49,6 +49,8 @@ export interface MapProps {
   /** Trading ports, and (trade view) a price line for each, for the chosen good. */
   ports: number[];
   prices: Map<number, string>;
+  /** Observer only: every fleet afloat, flying its power's colours. */
+  traffic?: { hex: Hex; color: string; ships: number; warships: number; heading: Hex | null }[];
 }
 
 interface Camera {
@@ -152,7 +154,13 @@ export function MapView(props: MapProps) {
         for (const [party, hexes] of terr.current.byParty) {
           const info = p.parties.find((x) => x.id === party);
           const col = partyColor(info, party);
-          fillHexes(ctx, hexes, SIZE, wash(ctx, col, 0.25));
+          if (zoom >= 2) fillHexes(ctx, hexes, SIZE, wash(ctx, col, 0.25));
+          else {
+            // Zoomed out, a dither pattern shimmers or vanishes: a flat tint reads better.
+            ctx.globalAlpha = 0.3;
+            fillHexes(ctx, hexes, SIZE, col);
+            ctx.globalAlpha = 1;
+          }
           strokeSegments(ctx, terr.current.segs.get(party) ?? [], col, 2);
           if (info?.relation === "war") strokeSegments(ctx, terr.current.segs.get(party) ?? [], PX.enemy, 1, [3, 3]);
         }
@@ -241,6 +249,15 @@ export function MapView(props: MapProps) {
           if ((r.count ?? 1) > 1) labels.push([`×${r.count}`, px + 9, py - 7, PX.enemy]);
         }
         ctx.globalAlpha = 1;
+      }
+
+      // Observer: every fleet afloat, in its power's colours; warfleets dark-hulled.
+      for (const t of p.traffic ?? []) {
+        const [px, py] = toPixel(t.hex, SIZE);
+        if (!inView(px, py)) continue;
+        const flip = !!t.heading && toPixel(t.heading, SIZE)[0] < px;
+        drawSprite(ctx, "ship", px, py + 5, { flag: t.color, dark: t.warships > 0, flip });
+        if (t.ships > 1) labels.push([`${t.ships}`, px + 9, py - 7, PX.ink]);
       }
 
       // Own ships, gold pennants. Docked ships sit just off their island's shore.

@@ -89,6 +89,54 @@ export interface Sight {
   lookouts: { hex: Hex; range: number; kind: string; name: string }[];
 }
 
+/** One power in the observer's summary (dev only: the whole world at once). */
+export interface PowerRow {
+  party: number;
+  name: string;
+  faction: boolean;
+  captains: number;
+  islands: number;
+  towns: number;
+  pop: number;
+  gold: number;
+  fleets: number;
+  ships: number;
+  warships: number;
+  merchants: number;
+}
+
+export interface ObserverSummary {
+  tide: number;
+  powers: PowerRow[];
+  wars: { a: number; b: number; a_name: string; b_name: string; since: number }[];
+  factions: { id: number; name: string; type: string; members: number }[];
+  chronicle: { tide: number; kind: string; text: string }[];
+  totals: {
+    pop: number;
+    gold: number;
+    islands_held: number;
+    islands: number;
+    ships: number;
+    warships: number;
+    open_orders: number;
+  };
+  prices: Record<string, { company_sells: string | null; volume: string }>;
+}
+
+export interface ObserverFleet {
+  id: number;
+  owner: number;
+  owner_name: string;
+  party: number;
+  hex: Hex;
+  docked: number | null;
+  ships: number;
+  warships: number;
+  merchants: number;
+  heading: Hex | null;
+  mission: string | null;
+}
+
 export interface PriceRow {
   port: number;
   name: string;
@@ -329,6 +377,12 @@ export const api = {
   prices: (pid: number, resource: string) =>
     req<{ resource: string; ports: PriceRow[] }>(`/players/${pid}/prices?resource=${encodeURIComponent(resource)}`),
   advance: () => post<{ tide: number }>("/dev/advance"),
+  /** Watched simulation: resolve Tides without archiving, with bots playing. */
+  simulate: (tides = 1) => post<{ tide: number }>(`/dev/advance?tides=${tides}&archive=false&bots=true`),
+  observer: () => req<ObserverSummary>("/observer/summary"),
+  observerFleets: () => req<ObserverFleet[]>("/observer/fleets"),
+  observerPrices: (resource: string) =>
+    req<{ resource: string; ports: PriceRow[] }>(`/observer/prices?resource=${encodeURIComponent(resource)}`),
 };
 
 /** A short human description of an order, for the pending list. */

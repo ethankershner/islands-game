@@ -26,7 +26,7 @@ from tidewatch.balance import Balance, load_balance
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
 from tidewatch.model import World
-from tidewatch.rules import charting, intel, profiles
+from tidewatch.rules import charting, intel, observer, profiles
 from tidewatch.rules import orders as ords
 
 
@@ -464,39 +464,71 @@ def create_app(
             lookouts.append({"hex": list(o.hex), "range": o.range, "kind": what, "name": name})
         return {"tide": w.tide, "lookouts": lookouts}
 
+    def _price_rows(w: World, resource: str, pid: int | None) -> list[dict[str, Any]]:
+        from tidewatch.rules.movement import is_trading_port
+
+        b = game.balance
+        if resource not in b.resources:
+            raise HTTPException(404, f"no good {resource}")
+        if pid is not None:
+            known = charting.charted(w, b, pid)
+            ports = [p for p in _ports(w, pid) if w.islands[p["id"]].hex in known]
+        else:
+            ports = [
+                {
+                    "id": i.id,
+                    "name": i.name,
+                    "kind": "free_port" if i.npc_type == "free_port" else "trading_port",
+                    "hex": [i.q, i.r],
+                    "distance": None,
+                }
+                for _, i in sorted(w.islands.items())
+                if is_trading_port(i)
+            ]
+        return [
+            {
+                "port": p["id"],
+                "name": p["name"],
+                "kind": p["kind"],
+                "hex": p["hex"],
+                "distance": p["distance"],
+                **_good_row(w, b, w.islands[p["id"]], resource, pid),
+            }
+            for p in ports
+        ]
+
     @app.get("/api/players/{pid}/prices")
     def prices(pid: int, resource: str) -> dict[str, Any]:
         """One good's prices at every Exchange the captain knows of (the trade chart)."""
-        w, b = game.load(), game.balance
+        w = game.load()
         _player(w, pid)
-        if resource not in b.resources:
-            raise HTTPException(404, f"no good {resource}")
-        known = charting.charted(w, b, pid)
-        rows = []
-        for p in _ports(w, pid):
-            isl = w.islands[p["id"]]
-            if isl.hex not in known:
-                continue
-            rows.append(
-                {
-                    "port": p["id"],
-                    "name": p["name"],
-                    "kind": p["kind"],
-                    "hex": p["hex"],
-                    "distance": p["distance"],
-                    **_good_row(w, b, isl, resource, pid),
-                }
-            )
-        return {"resource": resource, "ports": rows}
+        return {"resource": resource, "ports": _price_rows(w, resource, pid)}
 
     if dev_mode:
 
         @app.post("/api/dev/advance")
-        def advance() -> dict[str, Any]:
+        def advance(tides: int = 1, archive: bool = True, bots: bool = False) -> dict[str, Any]:
+            """Resolve Tides. A watched simulation passes archive=false (no snapshots or
+            Dispatch files) and bots=true (scripted test captains play too)."""
             with game.lock:
                 w = game.load()
-                store.advance(game.world_dir, w, game.balance)
+                for _ in range(max(1, min(tides, 50))):
+                    store.advance(game.world_dir, w, game.balance, bots=bots, archive=archive)
                 return {"tide": w.tide}
+
+        # The observer's god's-eye view, for watching a simulation (dev only: it shows
+        # everything, including every fleet and treasury).
+        @app.get("/api/observer/summary")
+        def observer_summary() -> dict[str, Any]:
+            return observer.summary(game.load(), game.balance)
+
+        @app.get("/api/observer/fleets")
+        def observer_fleets() -> list[dict[str, Any]]:
+            return observer.fleets(game.load(), game.balance)
+
+        @app.get("/api/observer/prices")
+        def observer_prices(resource: str) -> dict[str, Any]:
+            return {"resource": resource, "ports": _price_rows(game.load(), resource, None)}
 
     sd = Path(static_dir) if static_dir else None
     if sd is not None and (sd / "index.html").exists():

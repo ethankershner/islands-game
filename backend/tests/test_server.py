@@ -158,3 +158,22 @@ def test_sight_and_price_survey(tmp_path: Path) -> None:
     p = cl.get(f"/api/players/{a}/prices?resource=food").json()
     assert p["ports"] and all("company_buys" in r for r in p["ports"] if r["kind"] == "free_port")
     assert cl.get(f"/api/players/{a}/prices?resource=unobtainium").status_code == 404
+
+
+def test_watched_simulation_and_observer_view(tmp_path: Path) -> None:
+    b = load_balance()
+    w = generate_world(9, b, players=0, npcs=8)
+    store.save_world(tmp_path, w)
+    cl = TestClient(create_app(tmp_path, dev=True))
+    r = cl.post("/api/dev/advance?tides=3&archive=false&bots=true").json()
+    assert r["tide"] == 3
+    assert not (tmp_path / "snapshots").exists() or not any((tmp_path / "snapshots").iterdir())
+    s = cl.get("/api/observer/summary").json()
+    assert s["tide"] == 3 and s["powers"] and s["totals"]["islands_held"] >= 8
+    assert set(s["prices"]) == set(b.resources)
+    f = cl.get("/api/observer/fleets").json()
+    assert f and all({"party", "hex", "ships"} <= set(x) for x in f)
+    assert cl.get("/api/observer/prices?resource=food").json()["ports"]
+    # Not offered outside dev mode: it shows everything.
+    shut = TestClient(create_app(tmp_path, dev=False))
+    assert shut.get("/api/observer/summary").status_code == 404

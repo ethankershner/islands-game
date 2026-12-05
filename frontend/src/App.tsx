@@ -13,6 +13,7 @@ import {
 import { type Layer, partyColor } from "./chartLayers";
 import { type Hex, distance, key, neighbors } from "./hex";
 import { IslandScene, type PlotSel } from "./IslandScene";
+import { Observer } from "./Observer";
 import { type Fit, MapView } from "./MapView";
 import { DispatchPanel, HerePanel, IntelPanel, MessagesPanel, OrdersPanel } from "./panels";
 import { PowersPanel, ProfilePanel, TradePanel, priceLine } from "./views";
@@ -77,6 +78,7 @@ export function App() {
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fatal, setFatal] = useState("");
+  const [observing, setObserving] = useState(false);
 
   useEffect(() => {
     Promise.all([api.world(), api.rules()]).then(
@@ -247,6 +249,8 @@ export function App() {
   if (fatal) return <div className="splash error">{fatal}</div>;
   if (!info || !rules) return <div className="splash">Reading the charts…</div>;
 
+  if (observing) return <Observer rules={rules} onLeave={() => setObserving(false)} />;
+
   if (pid === null || !info.players.some((p) => p.id === pid)) {
     return (
       <div className="splash">
@@ -265,6 +269,14 @@ export function App() {
             {p.name}
           </button>
         ))}
+        {info.dev && (
+          <>
+            <p className="muted">Or watch the world run by itself (dev):</p>
+            <button className="wide" onClick={() => setObserving(true)}>
+              Watch the world
+            </button>
+          </>
+        )}
       </div>
     );
   }

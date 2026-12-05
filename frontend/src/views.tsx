@@ -114,7 +114,8 @@ export function ProfilePanel({
   onWrite,
 }: {
   cid: number;
-  pid: number;
+  /** The viewing captain; null for the observer. */
+  pid: number | null;
   tide: number;
   onBack: () => void;
   onFocus: (h: Hex) => void;
@@ -127,19 +128,20 @@ export function ProfilePanel({
   useEffect(() => {
     setP(null);
     setEditing(false);
-    api.profile(cid, pid).then(setP, (e: Error) => setErr(e.message));
+    api.profile(cid, pid ?? undefined).then(setP, (e: Error) => setErr(e.message));
   }, [cid, pid, tide]);
   if (err) return <p className="error">{err}</p>;
   if (!p) return <p className="muted">Loading…</p>;
   const earned = p.achievements.filter((a) => a.earned).length;
   const save = async () => {
+    if (pid === null) return;
     const r = await api.setBio(pid, draft);
     setP({ ...p, bio: r.bio });
     setEditing(false);
   };
   return (
     <div className="profile">
-      <button onClick={onBack}>← Powers</button>
+      <button onClick={onBack}>← Back</button>
       <h2>
         {p.name} <Tag r={p.relation} />
       </h2>
@@ -182,7 +184,7 @@ export function ProfilePanel({
                 Edit bio
               </button>
             ) : (
-              !p.npc && <button onClick={() => onWrite(p.id)}>Write a letter</button>
+              !p.npc && pid !== null && <button onClick={() => onWrite(p.id)}>Write a letter</button>
             )}
           </>
         )}
