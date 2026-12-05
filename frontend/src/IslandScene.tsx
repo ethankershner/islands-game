@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from "react";
 import type { OwnFleet, OwnIsland, Project } from "./api";
-import { COASTAL, PX, bayer, drawSprite, hash, hexRgb, title } from "./pixel";
+import { COASTAL, PX, bayer, drawSprite, flagshipOf, hash, hexRgb, shipHalfWidth, shipSprite, title } from "./pixel";
 import { islandShape, rng } from "./shapes";
 
 export type PlotSel =
@@ -252,14 +252,17 @@ function paint(ctx: CanvasRenderingContext2D, isl: OwnIsland, L: Layout, fleets:
 
   // The jetty and the ships tied up at it.
   drawSprite(ctx, "jetty", L.jetty.x, L.jetty.y + 9);
-  fleets.forEach((_, i) => {
+  fleets.forEach((f, i) => {
     const { x, y } = shipSpot(L, i);
-    drawSprite(ctx, "ship", x, y);
+    drawSprite(ctx, shipSprite(fleetFlagship(f)), x, y);
   });
 }
 
+const fleetFlagship = (f: OwnFleet) => flagshipOf(f.ships.map((s) => s.class));
+
+/** Where the i-th docked fleet ties up: spaced for the biggest class (a ship of the line is 23 wide). */
 export function shipSpot(L: Layout, i: number) {
-  return { x: Math.min(W - 8, L.jetty.x + 12 + i * 16), y: Math.min(H - 2, L.jetty.y + 12 + (i % 2) * 3) };
+  return { x: Math.min(W - 12, L.jetty.x + 16 + i * 24), y: Math.min(H - 2, L.jetty.y + 12 + (i % 2) * 3) };
 }
 
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
@@ -282,7 +285,7 @@ export function IslandScene({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const L = sceneLayout(isl);
-  const sig = JSON.stringify([isl.id, isl.size, isl.terrain, isl.hall_level, isl.slots, isl.buildings, isl.projects, fleets.length]);
+  const sig = JSON.stringify([isl.id, isl.size, isl.terrain, isl.hall_level, isl.slots, isl.buildings, isl.projects, fleets.map(fleetFlagship)]);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (ctx) paint(ctx, isl, L, fleets);
@@ -336,11 +339,12 @@ export function IslandScene({
         {hot("hall", { kind: "hall" }, `Governor's Hall, level ${isl.hall_level}`, L.hall.x, L.hall.y + 4, 30, 28)}
         {fleets.map((f, i) => {
           const { x, y } = shipSpot(L, i);
+          const half = shipHalfWidth(fleetFlagship(f));
           return (
             <button
               key={f.id}
               className={`hot${f.id === selectedFleet ? " on" : ""}`}
-              style={{ left: pct(x - 8, W), top: pct(y - 12, H), width: pct(16, W), height: pct(13, H) }}
+              style={{ left: pct(x - half - 1, W), top: pct(y - 15, H), width: pct(half * 2 + 2, W), height: pct(16, H) }}
               aria-label={`${f.name}, in harbour`}
               title={f.name}
               onClick={() => onFleet(f.id)}

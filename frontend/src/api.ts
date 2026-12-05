@@ -137,6 +137,11 @@ export interface ObserverFleet {
   merchants: number;
   heading: Hex | null;
   mission: string | null;
+  classes?: string[];
+  flagship?: string | null;
+  hull_pct?: number;
+  marines?: number;
+  stance?: string;
 }
 
 export interface PriceRow {
@@ -217,6 +222,11 @@ export interface Report {
   ships?: { class: string; hull_pct: number }[];
   mission?: string | null;
   checked?: string;
+  /** the biggest ship seen (a Sighting or Full report) */
+  flagship?: string | null;
+  owner?: number;
+  cargo_units?: number;
+  marines?: number;
 }
 
 export interface Port {

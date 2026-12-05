@@ -4,7 +4,7 @@
   --parchment: #e6cf98;
   --parchment-hi: #efdcae;
   --parchment-lo: #d6ba7e;
-  --ink: #3a2410;
+  --ink: var(--ink);
   --ink-soft: #6a4a28;
   --muted: #6e5434;
   --sea: #8fada4;
@@ -305,3 +305,74 @@ table.market tr.clickable:hover { background: var(--parchment-lo); }
 .siege-banner:hover:not(:disabled) { background: var(--ink); }
 .hull-bars li.lost { display: block; }
 .siege-stats { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0; font-size: 17px; }
+
+/* Ships up close (ships.tsx) */
+.ship-portrait {
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+.ship-card header .ship-portrait {
+  margin-right: 6px;
+}
+.ship-list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.ship-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  padding: 2px 4px;
+  cursor: pointer;
+  color: var(--ink);
+  font: inherit;
+  box-shadow: none;
+}
+button.ship-row:hover:not(:disabled),
+button.ship-row.open,
+button.ship-row[aria-expanded="true"] {
+  border-color: var(--ink-soft, #8a7a62);
+  background: none;
+  color: var(--ink);
+}
+.ship-row .ship-portrait {
+  min-width: 46px;
+}
+.ship-row-name {
+  flex: 1;
+}
+.hull-bar {
+  display: inline-block;
+  width: 48px;
+  height: 6px;
+  border: 1px solid var(--ink);
+  vertical-align: middle;
+}
+.hull-bar > span {
+  display: block;
+  height: 100%;
+}
+.ship-detail {
+  border-left: 3px solid var(--ink);
+  margin: 4px 0 8px 6px;
+  padding: 4px 8px;
+}
+.ship-detail-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.ship-detail-head .tag {
+  display: inline-block;
+  margin-top: 2px;
+}
+.ship-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}

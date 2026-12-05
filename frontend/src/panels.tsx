@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { title } from "./pixel";
 import { BuildingIcon } from "./buildings";
+import { ShipList, ShipPortrait } from "./ships";
 import { type Hex, distance } from "./hex";
 import type { PlotSel } from "./IslandScene";
 
@@ -196,6 +197,7 @@ function Shipwright({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; subm
         return (
           <div key={k} className={locked ? "ship-card locked" : "ship-card"}>
             <header>
+              <ShipPortrait cls={k} scale={2} />
               <b>{k.replace(/_/g, " ")}</b>
               <span className="muted small">
                 {locked ? `needs a level ${d.shipyard_level} Shipyard` : `${d.build_time} Tides to build`}
@@ -513,13 +515,10 @@ function FleetCard({
           {f.docked_at ? "in harbour" : "at sea"} · speed {f.speed}
         </span>
       </h3>
-      <p>
-        {f.ships.map((s) => (
-          <span key={s.id} className="chip">
-            {s.class} · hull {s.hull}
-          </span>
-        ))}
-      </p>
+      <ShipList
+        rules={rules}
+        ships={f.ships.map((s) => ({ key: s.id, cls: s.class, name: s.name, hull: s.hull, crew: s.crew }))}
+      />
       {cargo.length > 0 && (
         <p className="goods">
           Hold:{" "}
@@ -807,6 +806,14 @@ export function HerePanel({
             {seen.map((r) => (
               <li key={r.id}>
                 <ReportLine r={r} tide={view.tide} />
+                {r.ships ? (
+                  <ShipList rules={rules} dark ships={r.ships.map((s, i) => ({ key: i, cls: s.class, hullPct: s.hull_pct }))} />
+                ) : r.flagship ? (
+                  <>
+                    <div className="muted small">The biggest ship you made out:</div>
+                    <ShipList rules={rules} dark ships={[{ key: "flag", cls: r.flagship }]} />
+                  </>
+                ) : null}
               </li>
             ))}
           </ul>

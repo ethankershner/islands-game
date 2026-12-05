@@ -12,6 +12,7 @@ from tidewatch.balance import Balance
 from tidewatch.fixed import fmt
 from tidewatch.model import World
 from tidewatch.rules.diplomacy import party_name, party_of
+from tidewatch.rules.intel import flagship
 from tidewatch.rules.market import company_prices
 
 WARSHIP_GUNS = 10  # brigantine and up
@@ -45,6 +46,13 @@ def fleets(world: World, balance: Balance) -> list[dict[str, Any]]:
                 "ships": len(kinds),
                 "warships": kinds.count("warship"),
                 "merchants": kinds.count("merchant"),
+                "classes": [s.cls for _, s in sorted(f.ships.items())],
+                "flagship": flagship([s.cls for s in f.ships.values()], balance),
+                "hull_pct": sum(s.hull for s in f.ships.values())
+                * 100
+                // max(1, sum(balance.ships[s.cls].hull for s in f.ships.values())),
+                "marines": f.marines,
+                "stance": f.stance,
                 "heading": list(f.path[-1]) if f.path else None,
                 "mission": (f.mission or {}).get("type"),
             }

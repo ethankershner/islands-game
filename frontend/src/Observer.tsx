@@ -10,8 +10,9 @@ import { type Fit, MapView } from "./MapView";
 import { BlockadeList, BlockadePanel } from "./blockade";
 import { LineChart, Spark } from "./charts";
 import { ProfilePanel, priceLine } from "./views";
+import { ShipList } from "./ships";
 
-type Tab = "world" | "chronicle" | "trade" | "powers" | "blockades";
+type Tab = "world" | "chronicle" | "trade" | "powers" | "blockades" | "fleets";
 const SPEEDS = [0.5, 1, 2, 5, 10];
 const HISTORY = 400; // Tides of history kept for the charts
 const LAYERS: [Layer, string][] = [
@@ -143,7 +144,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
   const prices = new Map((priceRows ?? []).map((r) => [r.port, priceLine(r)] as [number, string]));
   const traffic = fleets
     .filter((f) => f.docked === null)
-    .map((f) => ({ hex: f.hex, color: color(f.party), ships: f.ships, warships: f.warships, heading: f.heading }));
+    .map((f) => ({ hex: f.hex, color: color(f.party), ships: f.ships, warships: f.warships, heading: f.heading, flagship: f.flagship }));
   const top = sum.powers.slice(0, 8);
   const recent = [...sum.chronicle].reverse();
 
@@ -192,7 +193,10 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
             onSelect={(h) => {
               setSelected(h);
               const isl = map.islands.find((i) => i.hex[0] === h[0] && i.hex[1] === h[1]);
-              if (isl?.blockade) {
+              const afloat = fleets.some((f) => f.docked === null && f.hex[0] === h[0] && f.hex[1] === h[1]);
+              if (afloat) {
+                setTab("fleets");
+              } else if (isl?.blockade) {
                 setSiege(isl.blockade);
                 setTab("blockades");
               } else if (isl?.owner != null && !isl.free_port) {
@@ -237,6 +241,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 ["trade", "Trade"],
                 ["powers", "Powers"],
                 ["blockades", ongoing ? `Blockades (${ongoing})` : "Blockades"],
+                ["fleets", "Fleets"],
               ] as [Tab, string][]
             ).map(([t, label]) => (
               <button
@@ -400,6 +405,21 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 </ul>
               </div>
             )}
+            {tab === "fleets" && (
+              <FleetsHere
+                fleets={fleets}
+                hex={selected}
+                rules={rules}
+                onProfile={(c) => {
+                  setProfile(c);
+                  setTab("powers");
+                }}
+                onFocus={(h) => {
+                  setSelected(h);
+                  setFocus(h);
+                }}
+              />
+            )}
             {tab === "blockades" &&
               (siege !== null ? (
                 <BlockadePanel
@@ -471,6 +491,63 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="stat">
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
+    </div>
+  );
+}
+
+/** The fleets at the chosen hex (or, with none there, the biggest afloat), ship by ship. */
+function FleetsHere({
+  fleets,
+  hex,
+  rules,
+  onProfile,
+  onFocus,
+}: {
+  fleets: ObserverFleet[];
+  hex: Hex | null;
+  rules: Rules;
+  onProfile: (captain: number) => void;
+  onFocus: (h: Hex) => void;
+}) {
+  const here = hex ? fleets.filter((f) => f.hex[0] === hex[0] && f.hex[1] === hex[1]) : [];
+  const shown = here.length > 0 ? here : [...fleets].sort((a, b) => b.ships - a.ships || a.id - b.id).slice(0, 12);
+  return (
+    <div>
+      <h2>{here.length > 0 ? `Fleets at [${hex!.join(", ")}]` : "The biggest fleets afloat"}</h2>
+      <p className="muted small">
+        Tap a ship on the chart to see its fleet here. Each fleet is drawn as its biggest ship; tap a ship below for what
+        it is and what it can do.
+      </p>
+      {shown.map((f) => (
+        <div key={f.id} className="card">
+          <h3>
+            <span className="swatch" style={{ background: color(f.party) }} />{" "}
+            <button className="link" onClick={() => onProfile(f.owner)}>
+              {f.owner_name}
+            </button>{" "}
+            <span className="muted small">
+              {f.docked !== null ? "in harbour" : "at sea"}
+              {f.mission && ` · ${f.mission}`}
+              {f.stance && ` · ${f.stance}`}
+            </span>
+          </h3>
+          <p className="muted small">
+            {f.ships} ship{f.ships === 1 ? "" : "s"}: {f.warships} warship{f.warships === 1 ? "" : "s"}, {f.merchants}{" "}
+            merchant{f.merchants === 1 ? "" : "s"}
+            {f.hull_pct !== undefined && ` · hull ${f.hull_pct}%`}
+            {!!f.marines && ` · ${f.marines} marines`}
+            {here.length === 0 && (
+              <>
+                {" · "}
+                <button className="link" onClick={() => onFocus(f.hex)}>
+                  show on chart
+                </button>
+              </>
+            )}
+          </p>
+          <ShipList rules={rules} flag={color(f.party)} ships={(f.classes ?? []).map((c, i) => ({ key: i, cls: c }))} />
+        </div>
+      ))}
     </div>
   );
 }

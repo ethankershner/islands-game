@@ -173,6 +173,7 @@ def test_watched_simulation_and_observer_view(tmp_path: Path) -> None:
     assert set(s["prices"]) == set(b.resources)
     f = cl.get("/api/observer/fleets").json()
     assert f and all({"party", "hex", "ships"} <= set(x) for x in f)
+    assert all(x["flagship"] in b.ships and len(x["classes"]) == x["ships"] for x in f)
     assert cl.get("/api/observer/prices?resource=food").json()["ports"]
     # Not offered outside dev mode: it shows everything.
     shut = TestClient(create_app(tmp_path, dev=False))

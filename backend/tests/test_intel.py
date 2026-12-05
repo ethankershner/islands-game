@@ -45,6 +45,7 @@ def test_same_hex_is_full_and_out_of_range_is_unseen(balance: Balance) -> None:
     mine = {r["fleet"]: r for r in new.get(a, [])}
     assert mine[close.id]["fidelity"] == "full"
     assert mine[close.id]["owner"] == b and len(mine[close.id]["ships"]) == 2
+    assert mine[close.id]["flagship"] == "brigantine"  # the chart draws a fleet as its biggest
     assert far.id not in mine
     assert watcher.id in {r["fleet"] for r in new.get(b, [])}  # b's fleet sees a's too
 
@@ -215,3 +216,9 @@ def test_intel_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "forged" in capsys.readouterr().out
     assert main(["--world", wd, "view", str(b)]) == 0
     assert "sightings" in json.loads(capsys.readouterr().out)
+
+
+def test_a_fleet_is_known_by_its_biggest_ship(balance: Balance) -> None:
+    assert intel.flagship(["sloop", "frigate", "merchantman"], balance) == "frigate"
+    assert intel.flagship(["galleon", "ship_of_the_line"], balance) == "ship_of_the_line"
+    assert intel.flagship([], balance) is None

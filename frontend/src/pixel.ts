@@ -202,6 +202,122 @@ const BASE: Record<string, string[]> = {
     ".obbbbbbbbbo.",
     "..ooooooooo..",
   ],
+  // One sprite per ship class, sized by the ship: a 9-pixel sloop to a 23-pixel ship of the line.
+  sloop: [
+    "....f....",
+    "....o....",
+    "...occo..",
+    "..occco..",
+    "..occco..",
+    "....o....",
+    "obbbbbbbo",
+    ".ooooooo.",
+  ],
+  merchantman: [
+    "....f.....f....",
+    "....o.....o....",
+    "..occco.occco..",
+    "..occco.occco..",
+    "..occco.occco..",
+    "....o.....o....",
+    "..oyyo..oyyo...",
+    "obbbbbbbbbbbbbo",
+    "obBBBBBBBBBBBbo",
+    ".obbbbbbbbbbbo.",
+    "..ooooooooooo..",
+  ],
+  settlers_barque: [
+    "...f...f...f...",
+    "...o...o...o...",
+    "..oco.oco.oco..",
+    "..oco.oco.oco..",
+    "...o...o...o...",
+    "..orro...orro..",
+    "..owwo...owwo..",
+    "obbbbbbbbbbbbbo",
+    ".obbbbbbbbbbbo.",
+    "..ooooooooooo..",
+  ],
+  brigantine: [
+    "....f.....f....",
+    "....o.....o....",
+    "..occco.occcco.",
+    "..occco.occcco.",
+    "..occco.occcco.",
+    "...occo..occco.",
+    "....o.....o....",
+    "obbbbbbbbbbbbbo",
+    "obobobobobobobo",
+    ".obbbbbbbbbbbo.",
+    "..ooooooooooo..",
+  ],
+  corsair: [
+    "....f....f...",
+    "....o....o...",
+    "...oro..oro..",
+    "..orrro.orro.",
+    ".orrrro.orrro",
+    "....o....o...",
+    "obbbbbbbbbbbo",
+    ".oBoBoBoBoBo.",
+    "..ooooooooo..",
+  ],
+  frigate: [
+    "....f....f....f....",
+    "....o....o....o....",
+    "..occcoocccooccco..",
+    "..occcoocccooccco..",
+    "..occcoocccooccco..",
+    "....o..occco..o....",
+    "....o....o....o....",
+    "obbbbbbbbbbbbbbbbbo",
+    "obobobobobobobobobo",
+    ".obbbbbbbbbbbbbbbo.",
+    "..ooooooooooooooo..",
+  ],
+  bomb_ketch: [
+    "..........f....",
+    "..........o....",
+    "........occcco.",
+    "........occcco.",
+    "...mm...occcco.",
+    "..ommo...occco.",
+    "..ommo....o....",
+    "obbbbbbbbbbbbbo",
+    "obBBBBBBBBBBBbo",
+    ".obbbbbbbbbbbo.",
+    "..ooooooooooo..",
+  ],
+  galleon: [
+    ".....f....f....f.....",
+    ".....o....o....o.....",
+    "...occcoocccooccco...",
+    "...occcoocccooccco...",
+    "...occcoocccooccco...",
+    "oooooo....o....o.....",
+    "owkwoo....o....o.....",
+    "oyyyyyyyyyyyyyyyyyyyo",
+    "obobobobobobobobobobo",
+    "obBBBBBBBBBBBBBBBBBbo",
+    ".obbbbbbbbbbbbbbbbbo.",
+    "..ooooooooooooooooo..",
+  ],
+  ship_of_the_line: [
+    ".....f.....f.....f.....",
+    ".....o.....o.....o.....",
+    "....oco...oco...oco....",
+    ".....o.....o.....o.....",
+    "...occco.occco.occco...",
+    "...occco.occco.occco...",
+    "...occco.occco.occco...",
+    ".....o.....o.....o.....",
+    "obbbbbbbbbbbbbbbbbbbbbo",
+    "obobobobobobobobobobobo",
+    "obbbbbbbbbbbbbbbbbbbbbo",
+    "obobobobobobobobobobobo",
+    ".obbbbbbbbbbbbbbbbbbbo.",
+    "..ooooooooooooooooooo..",
+  ],
   lighthouse: [
     "..eee..",
     ".oeeeo.",
@@ -320,6 +436,22 @@ export function drawSprite(ctx: CanvasRenderingContext2D, name: string, x: numbe
   const s = sprite(name, opts);
   ctx.drawImage(s.canvas, Math.round(x - s.ax), Math.round(y - s.ay));
 }
+
+/** Ship classes smallest to biggest (by hull, as ships.yaml): the chart draws a fleet as its biggest. */
+export const SHIP_ORDER = ["sloop", "merchantman", "settlers_barque", "brigantine", "corsair", "bomb_ketch", "frigate", "galleon", "ship_of_the_line"];
+
+/** The sprite for a ship class ("ship" for an unknown or unseen one). */
+export const shipSprite = (cls?: string | null) => (cls && cls in BASE ? cls : "ship");
+
+/** The biggest class in a list. */
+export function flagshipOf(classes: (string | undefined)[]): string | undefined {
+  let best: string | undefined;
+  for (const c of classes) if (c && SHIP_ORDER.indexOf(c) > SHIP_ORDER.indexOf(best ?? "")) best = c;
+  return best;
+}
+
+/** Half a ship sprite's width, for placing labels and spacing fleets. */
+export const shipHalfWidth = (cls?: string | null) => Math.ceil(BASE[shipSprite(cls)][0].length / 2);
 
 export const isBuilding = (t: string) => t in PARTS;
 

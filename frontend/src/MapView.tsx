@@ -18,7 +18,7 @@ import {
 } from "./chartLayers";
 import { type Raster, SIZE, buildRaster } from "./chartRaster";
 import { type Hex, corners, disk, fromPixel, key, toPixel } from "./hex";
-import { PX, drawSprite } from "./pixel";
+import { PX, drawSprite, flagshipOf, shipHalfWidth, shipSprite } from "./pixel";
 
 /** A request to frame the chart: home waters, or everything charted. Bump n to re-apply. */
 export interface Fit {
@@ -50,7 +50,7 @@ export interface MapProps {
   ports: number[];
   prices: Map<number, string>;
   /** Observer only: every fleet afloat, flying its power's colours. */
-  traffic?: { hex: Hex; color: string; ships: number; warships: number; heading: Hex | null }[];
+  traffic?: { hex: Hex; color: string; ships: number; warships: number; heading: Hex | null; flagship?: string | null }[];
 }
 
 interface Camera {
@@ -245,39 +245,52 @@ export function MapView(props: MapProps) {
           labels.push(["?", px, py - 1, PX.ink]);
         } else {
           const flip = !!r.heading && r.heading[0] < 0;
-          drawSprite(ctx, "ship", px, py + 5, { dark: true, flag: PX.enemy, flip });
-          if ((r.count ?? 1) > 1) labels.push([`×${r.count}`, px + 9, py - 7, PX.enemy]);
+          const cls = r.flagship ?? flagshipOf((r.ships ?? []).map((s) => s.class));
+          drawSprite(ctx, shipSprite(cls), px, py + 5, { dark: true, flag: PX.enemy, flip });
+          if ((r.count ?? 1) > 1) labels.push([`×${r.count}`, px + shipHalfWidth(cls) + 3, py - 7, PX.enemy]);
         }
         ctx.globalAlpha = 1;
       }
 
       // Observer: every fleet afloat, in its power's colours; warfleets dark-hulled.
+      // Fleets sharing a hex sit side by side, each as its biggest ship.
+      const along = new Map<string, number>();
       for (const t of p.traffic ?? []) {
-        const [px, py] = toPixel(t.hex, SIZE);
-        if (!inView(px, py)) continue;
-        const flip = !!t.heading && toPixel(t.heading, SIZE)[0] < px;
-        drawSprite(ctx, "ship", px, py + 5, { flag: t.color, dark: t.warships > 0, flip });
-        if (t.ships > 1) labels.push([`${t.ships}`, px + 9, py - 7, PX.ink]);
+        const [cx, py] = toPixel(t.hex, SIZE);
+        if (!inView(cx, py)) continue;
+        const k = key(t.hex);
+        const half = shipHalfWidth(t.flagship);
+        const px = cx + (along.get(k) ?? 0);
+        along.set(k, (along.get(k) ?? 0) + half * 2 + 6);
+        const flip = !!t.heading && toPixel(t.heading, SIZE)[0] < cx;
+        drawSprite(ctx, shipSprite(t.flagship), px, py + 5, { flag: t.color, dark: t.warships > 0, flip });
+        if (t.ships > 1) labels.push([`×${t.ships}`, px + shipHalfWidth(t.flagship) + 3, py - 7, PX.ink]);
       }
 
       // Own ships, gold pennants. Docked ships sit just off their island's shore.
       const byHex = new Map<string, OwnFleet[]>();
       for (const f of p.fleets) byHex.set(key(f.hex), [...(byHex.get(key(f.hex)) ?? []), f]);
       for (const group of byHex.values()) {
-        group.forEach((f, i) => {
+        // Each fleet is drawn as its biggest ship, side by side: a ship of the line dwarfs a sloop.
+        let along = 0;
+        group.forEach((f) => {
+          const cls = flagshipOf(f.ships.map((s) => s.class));
+          const half = shipHalfWidth(cls);
           let [px, py] = toPixel(f.hex, SIZE);
           if (!inView(px, py)) return;
           const place = f.docked_at ? R.places.get(f.docked_at) : undefined;
           if (place) {
-            px += place.ex * place.s * 0.7 + 4 + i * 12;
+            px += place.ex * place.s * 0.7 + 4 + along + half - 6;
             py += place.ey * place.s * 0.8 + 6;
           } else {
-            px += i * 12;
+            px += along;
             py += 4;
           }
+          along += half * 2 + 2;
           const destX = f.destination ? toPixel(f.destination, SIZE)[0] : px + 1;
-          drawSprite(ctx, "ship", px, py, { flip: destX < px });
-          if (f.id === p.selectedFleet) brackets(ctx, px, py - 5, 9, 7);
+          drawSprite(ctx, shipSprite(cls), px, py, { flip: destX < px });
+          if (f.ships.length > 1) labels.push([`×${f.ships.length}`, px + half + 3, py - 7, PX.ink]);
+          if (f.id === p.selectedFleet) brackets(ctx, px, py - 6, half + 2, 9);
         });
       }
 

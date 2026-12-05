@@ -99,6 +99,13 @@ def chance(sig: int, quality: int, dist: int, balance: Balance) -> int:
     return max(fp(d["min_chance"]), min(fp(d["max_chance"]), p))
 
 
+def flagship(classes: list[str], balance: Balance) -> str | None:
+    """The biggest ship of a fleet (by hull): the silhouette a lookout makes out first, and
+    the one the chart draws for the fleet."""
+    known = [c for c in classes if c in balance.ships]
+    return max(known, key=lambda c: (balance.ships[c].hull, c)) if known else None
+
+
 def _size(n: int, balance: Balance) -> str:
     s = cfg(balance)["detection"]["size"]
     return "small" if n <= int(s["small"]) else "medium" if n <= int(s["medium"]) else "large"
@@ -135,6 +142,7 @@ def make_report(
         warships = sum(1 for s in fleet.ships.values() if s.cls in WARSHIP_CLASSES)
         rep["mix"] = {"warships": warships, "merchants": n - warships}
         rep["heading"] = _heading(fleet)
+        rep["flagship"] = flagship([s.cls for s in fleet.ships.values()], balance)
     if fidelity == "full":
         rep["owner"] = fleet.owner
         rep["owner_name"] = world.players[fleet.owner].name
@@ -275,7 +283,8 @@ def forge(world: World, pid: int, fields: dict[str, Any]) -> dict[str, Any]:
         "fleet": None,
         "forged": True,
     }
-    for k in ("party", "party_id", "count", "mix", "heading", "owner_name", "ships", "mission"):
+    keys = ("party", "party_id", "count", "mix", "heading", "owner_name", "ships", "mission")
+    for k in (*keys, "flagship"):
         if k in fields:
             rep[k] = fields[k]
     world.intel.setdefault(pid, []).append(rep)

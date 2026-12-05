@@ -84,6 +84,18 @@ Each item has a **one-tap action** where relevant ("Repair at nearest shipyard",
 ## 12.6 Art direction
 
 - **Theme:** a living nautical chart. The map is an inked, hand-drawn sea chart on parchment, with watercolour washes for ownership. Ships are small engraved icons. The Storm Wall is an animated swirl of ink.
+- **Ships by class (built).** Every ship class has its own pixel sprite, sized by the ship: a
+  9-pixel sloop, 15-pixel merchantmen, barques, brigantines and bomb ketches (the ketch has its
+  mortar forward), a 13-pixel corsair with red lateen sails, a three-masted 19-pixel frigate, a
+  21-pixel galleon with a stern castle and gold rail, and a 23-pixel ship of the line with two gun
+  decks. On the chart and at the island's jetty a fleet is drawn as its **biggest ship**, with
+  ×N for the rest. A Sighting also shows the biggest ship the lookout made out (`flagship` in the
+  report); a Glimpse stays a cloud.
+- **Ship details (built).** Click any ship (in a fleet card, a sighting, the shipwright, or the
+  observer's Fleets tab, which opens when you tap a ship on the chart) for its portrait, what
+  it's for (warship, trader, settler ship, siege ship or scout), its role, its numbers (guns,
+  hull, speed, cargo, crew, marines, mortars, colonists, upkeep, shipyard level) and, where
+  known, its condition and crew.
 - **Island view:** an illustrated vignette that changes with the buildings on the island (a 2.5D painted style with modular building sprites).
 - **UI:** brass, leather and paper motifs, kept restrained. Readability comes first. Dark mode is supported (a "night chart").
 - **The Deep:** a bioluminescent teal-and-black palette that contrasts with the warm parchment world.
