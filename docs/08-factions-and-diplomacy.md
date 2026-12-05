@@ -14,6 +14,16 @@ Factions are the social heart of the game (Pillar 3). Each faction type is a **r
 - **Treaties:** peace, non-aggression, alliance with mutual defence, tribute, and protection contracts. Breaking one costs Infamy.
 - **Allies in battle:** allies fight on the same side.
 - **Infamy effects:** a 2% extra sale fee at 50 or more, and refusal at Free Ports at 100 or more.
+- **The political record (`rules/politics.py`, `/api/politics`):** every decided Commonwealth
+  vote with each member's ballot (yes, no, abstained, or silent) and their remark; a
+  Monarch's or an independent's decrees (war, peace, treaties, taxes, expulsions, grants);
+  a vassal urging the Monarch to war and the Monarch's answer; founding, joining, leaving,
+  invitations and successions. The last 600 entries are kept. A faction's votes and calls to
+  war are its own business (only its members see them); decrees and membership are public.
+  Shown in the Politics view (the observer's Politics tab, and under Powers for a captain).
+- **Ballots:** a vote may abstain on the record (`"yes": null`), and votes and proposals may
+  carry a remark (`"say"`, up to 140 characters). Proposing a motion already on the table
+  seconds it (a yes vote) instead of opening a duplicate.
 - **Treasury costs and uses:** administration upkeep of 2 gold per member per Tide, a 1% holding fee above 2,000, a minimal Favor Shop (`favor`: cash in FP for gold, 5 gold per FP, up to 10% of the treasury per Tide), and NPC leaders granting surplus to members in need.
 
 **Not built yet:**
@@ -30,6 +40,8 @@ Factions are the social heart of the game (Pillar 3). Each faction type is a **r
 - Players and factions are both "parties" in diplomacy.
 - Joining a faction ends the treaties you signed as an independent.
 - A Commonwealth that doesn't reach 3 members within 10 Tides dissolves and refunds its founder.
+- Abstaining and staying silent both leave a ballot out of the count: a vote passes on a share
+  of the votes cast.
 
 ## 8.1 Common faction structure
 

@@ -11,8 +11,9 @@ import { BlockadeList, BlockadePanel } from "./blockade";
 import { LineChart, Spark } from "./charts";
 import { ProfilePanel, priceLine } from "./views";
 import { ShipList } from "./ships";
+import { PoliticsPanel } from "./politics";
 
-type Tab = "world" | "chronicle" | "trade" | "powers" | "blockades" | "fleets";
+type Tab = "world" | "chronicle" | "trade" | "powers" | "politics" | "blockades" | "fleets";
 const SPEEDS = [0.5, 1, 2, 5, 10];
 const HISTORY = 400; // Tides of history kept for the charts
 const LAYERS: [Layer, string][] = [
@@ -240,6 +241,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 ["chronicle", "Chronicle"],
                 ["trade", "Trade"],
                 ["powers", "Powers"],
+                ["politics", "Politics"],
                 ["blockades", ongoing ? `Blockades (${ongoing})` : "Blockades"],
                 ["fleets", "Fleets"],
               ] as [Tab, string][]
@@ -404,6 +406,15 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                   ))}
                 </ul>
               </div>
+            )}
+            {tab === "politics" && (
+              <PoliticsPanel
+                tide={sum.tide}
+                onProfile={(c) => {
+                  setProfile(c);
+                  setTab("powers");
+                }}
+              />
             )}
             {tab === "fleets" && (
               <FleetsHere

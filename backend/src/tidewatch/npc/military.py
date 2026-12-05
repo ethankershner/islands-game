@@ -15,6 +15,7 @@ from tidewatch.fixed import Q, fp, mul, ratio
 from tidewatch.hexgrid import distance
 from tidewatch.model import Fleet, Island
 from tidewatch.rng import Rng
+from tidewatch.rules import politics
 from tidewatch.rules.buildings import can_pay, has_building, shipyard_level
 from tidewatch.rules.combat import fleet_power
 from tidewatch.rules.conquest import occupation_threshold
@@ -194,6 +195,35 @@ def in_truce(n: Npc, a: int, b: int) -> bool:
     return False
 
 
+def _answer(n: Npc, fac: Any, by: int, target: int, yes: bool, say: str) -> None:
+    """The Monarch's answer to a call to war, for the political record."""
+    w = n.world
+    tname = party_name(w, target)
+    verb = "agreed to" if yes else "refused"
+    politics.record(
+        w,
+        {
+            "tide": w.tide,
+            "type": "answer",
+            "party": fac.id,
+            "faction": fac.name,
+            "by": n.pid,
+            "by_name": n.player.name,
+            "to": by,
+            "to_name": w.players[by].name,
+            "yes": yes,
+            "say": say,
+            "text": f"{verb} {w.players[by].name}'s call to war on {tname}",
+        },
+    )
+
+
+def _war_cry(n: Npc, tname: str) -> str:
+    if n.archetype == "corsair":
+        return f"{tname}'s merchantmen ride low with cargo. Let us hunt them."
+    return f"{tname} is weaker than we are. Strike now, before they arm."
+
+
 def _council_of_war(n: Npc, enemies: list[int], acts: bool) -> None:
     """A Monarch (of any temper) hears a vassal's call to war and may answer it.
 
@@ -217,13 +247,18 @@ def _council_of_war(n: Npc, enemies: list[int], acts: bool) -> None:
     from tidewatch.npc.estimates import party_power
 
     ratio_ = fp(b.npc["war"]["power_ratio"])
+    by = int(urged["by"])
     if party_war_power(n) <= mul(party_power(n, target), ratio_):
         n.reasons.append("the kingdom's fleet is not strong enough for the war urged on it")
+        if not urged.get("answered"):
+            urged["answered"] = True
+            _answer(n, fac, by, target, False, "Our fleet is not strong enough. Not yet.")
         return
     rng = Rng(w.seed, w.tide, "npc-council", n.pid)
     if not rng.chance(fp(0.4) + n.traits.get("aggression", 500) // 2):
         return
     n.memory.pop("war_urged", None)
+    _answer(n, fac, by, target, True, "So be it. Ready the fleet.")
     n.submit(
         {"type": "declare_war", "target": target},
         f"declare war on {party_name(w, target)}, as {w.players[int(urged['by'])].name} urged",
@@ -481,13 +516,27 @@ def plan_military(n: Npc) -> None:
             elif fac is not None and fac.type == "kingdom" and fac.leader in w.players:
                 # A warlike vassal urges the Monarch (who decides: _council_of_war).
                 monarch = w.players[fac.leader]
-                if monarch.npc is not None:
-                    monarch.npc.setdefault("memory", {})["war_urged"] = {
-                        "party": party_of(w, best[1]),
-                        "tide": w.tide,
-                        "by": n.pid,
-                    }
                 tname = party_name(w, party_of(w, best[1]))
+                if monarch.npc is not None:
+                    mem = monarch.npc.setdefault("memory", {})
+                    before = mem.get("war_urged") or {}
+                    mem["war_urged"] = {"party": party_of(w, best[1]), "tide": w.tide, "by": n.pid}
+                    if before.get("party") != party_of(w, best[1]) or before.get("by") != n.pid:
+                        politics.record(
+                            w,
+                            {
+                                "tide": w.tide,
+                                "type": "urge",
+                                "party": fac.id,
+                                "faction": fac.name,
+                                "by": n.pid,
+                                "by_name": n.player.name,
+                                "to": monarch.id,
+                                "to_name": monarch.name,
+                                "say": _war_cry(n, tname),
+                                "text": f"urged {monarch.name} to war on {tname}",
+                            },
+                        )
                 n.reasons.append(f"urge the Monarch to war on {tname}")
             else:
                 if (
@@ -498,7 +547,11 @@ def plan_military(n: Npc) -> None:
                         for p in w.proposals.values()
                     )
                 ):
-                    n.submit({"type": "propose", "action": war}, "propose a war")
+                    tname = party_name(w, party_of(w, best[1]))
+                    n.submit(
+                        {"type": "propose", "action": war, "say": _war_cry(n, tname)},
+                        "propose a war",
+                    )
 
     # Keep marines aboard in peacetime too, so a war can start with a raid.
     for f in ships:

@@ -175,9 +175,13 @@ def test_watched_simulation_and_observer_view(tmp_path: Path) -> None:
     assert f and all({"party", "hex", "ships"} <= set(x) for x in f)
     assert all(x["flagship"] in b.ships and len(x["classes"]) == x["ships"] for x in f)
     assert cl.get("/api/observer/prices?resource=food").json()["ports"]
+    pol = cl.get("/api/politics").json()
+    assert {"record", "open", "factions"} <= set(pol) and pol["tide"] == 3
+    assert all(m["thinking"] is not None for f in pol["factions"] for m in f["members"])
     # Not offered outside dev mode: it shows everything.
     shut = TestClient(create_app(tmp_path, dev=False))
     assert shut.get("/api/observer/summary").status_code == 404
+    assert shut.get("/api/politics").status_code == 400
 
 
 def test_blockades_are_shown_to_their_parties_and_watchers(tmp_path: Path) -> None:

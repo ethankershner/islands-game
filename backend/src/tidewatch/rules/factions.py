@@ -21,6 +21,7 @@ from tidewatch.balance import Balance
 from tidewatch.fixed import Q, fp, mul
 from tidewatch.model import Faction, World
 from tidewatch.rules import diplomacy as dip
+from tidewatch.rules import politics
 from tidewatch.rules.events import CRITICAL, ECONOMY, RESULTS, EventLog
 
 # Decisions a faction makes collectively. Kingdoms: the Monarch acts directly.
@@ -105,6 +106,18 @@ def found(
             f"{cfg.get('forming_tides', 10)} Tides"
         ),
     )
+    politics.record(
+        world,
+        {
+            "tide": tide,
+            "type": "member",
+            "party": fac.id,
+            "faction": fac.name,
+            "by": pid,
+            "by_name": player.name,
+            "text": f"founded the {ftype} {name}",
+        },
+    )
     dip.chronicle(
         world,
         tide,
@@ -145,6 +158,18 @@ def join(world: World, balance: Balance, pid: int, fac: Faction, tide: int, log:
         if m != pid:
             log.add(m, RESULTS, f"{player.name} joined {fac.name}")
     log.add(pid, CRITICAL, f"You joined {fac.name}")
+    politics.record(
+        world,
+        {
+            "tide": tide,
+            "type": "member",
+            "party": fac.id,
+            "faction": fac.name,
+            "by": pid,
+            "by_name": player.name,
+            "text": f"joined {fac.name}",
+        },
+    )
     cfg = type_cfg(balance, fac.type)
     if fac.state == "forming" and len(fac.members) >= int(cfg["min_founders"]):
         fac.state = "active"
@@ -167,11 +192,35 @@ def leave(world: World, pid: int, tide: int, log: EventLog, kicked: bool = False
     )
     for m in fac.members:
         log.add(m, RESULTS, f"{player.name} {'was expelled from' if kicked else 'left'} {fac.name}")
+    politics.record(
+        world,
+        {
+            "tide": tide,
+            "type": "member",
+            "party": fac.id,
+            "faction": fac.name,
+            "by": pid,
+            "by_name": player.name,
+            "text": f"was expelled from {fac.name}" if kicked else f"left {fac.name}",
+        },
+    )
     if not fac.members:
         dissolve(world, fac, tide, log)
     elif fac.leader == pid:
         fac.leader = successor(world, fac)
         if fac.leader is not None:
+            politics.record(
+                world,
+                {
+                    "tide": tide,
+                    "type": "member",
+                    "party": fac.id,
+                    "faction": fac.name,
+                    "by": fac.leader,
+                    "by_name": world.players[fac.leader].name,
+                    "text": f"became Monarch of {fac.name}",
+                },
+            )
             dip.log_party(
                 world,
                 log,
@@ -248,7 +297,14 @@ def open_proposal(
     payload: dict[str, Any],
     tide: int,
     log: EventLog,
+    say: str | None = None,
 ) -> int:
+    # The same motion already on the table: second it instead of opening another. (NPCs
+    # plan at once, and fifteen members each proposed the same treaty: seed 5.)
+    for prid, pr in sorted(world.proposals.items()):
+        if int(pr["faction"]) == fac.id and pr["kind"] == kind and pr["payload"] == payload:
+            vote(world, pid, prid, True, say)
+            return prid
     pid_ = world.new_id()
     cfg = type_cfg(balance, fac.type)
     world.proposals[pid_] = {
@@ -260,6 +316,7 @@ def open_proposal(
         "opens": tide,
         "closes": tide + int(cfg.get("vote_tides", 2)),
         "votes": {str(pid): 1},
+        "says": {str(pid): say} if say else {},
     }
     dip.log_party(
         world,
@@ -272,8 +329,17 @@ def open_proposal(
     return pid_
 
 
-def vote(world: World, pid: int, proposal: int, yes: bool) -> None:
-    world.proposals[proposal]["votes"][str(pid)] = 1 if yes else 0
+def vote(world: World, pid: int, proposal: int, yes: bool | None, say: str | None = None) -> None:
+    """Cast (or change) a ballot; yes=None abstains, on the record."""
+    pr = world.proposals[proposal]
+    pr["votes"].pop(str(pid), None)
+    pr.setdefault("abstain", {}).pop(str(pid), None)
+    if yes is None:
+        pr["abstain"][str(pid)] = 1
+    else:
+        pr["votes"][str(pid)] = 1 if yes else 0
+    if say:
+        pr.setdefault("says", {})[str(pid)] = say
 
 
 def resolve_proposals(
@@ -294,6 +360,13 @@ def resolve_proposals(
         else:
             passed = total > 0 and yes * Q > fp(cfg["majority"]) * total
         verdict = "PASSED" if passed else "failed"
+        need = int(
+            cfg["war_majority" if pr["kind"] in ("declare_war", "break_treaty") else "majority"]
+            * 100
+        )
+        entry = politics.ballot_entry(world, fac, prid, pr, passed, need)
+        entry["tide"] = tide
+        politics.record(world, entry)
         dip.log_party(
             world,
             log,

@@ -4,7 +4,7 @@
   --parchment: #e6cf98;
   --parchment-hi: #efdcae;
   --parchment-lo: #d6ba7e;
-  --ink: var(--ink);
+  --ink: #3a2410;
   --ink-soft: #6a4a28;
   --muted: #6e5434;
   --sea: #8fada4;
@@ -376,3 +376,27 @@ button.ship-row[aria-expanded="true"] {
   flex-wrap: wrap;
   gap: 2px 10px;
 }
+
+/* Politics (politics.tsx) */
+.politics .row.wrap { flex-wrap: wrap; gap: 4px; }
+.politics .row.wrap button.on { background: var(--ink); color: var(--parchment); }
+.politics .filters label { margin-right: 10px; }
+.act { border-left: 3px solid var(--ink-soft); padding: 2px 0 4px 8px; margin: 6px 0; }
+.act-vote { border-left-color: var(--ink); }
+.act-war, .act-urge { border-left-color: var(--red); }
+.act-answer { border-left-color: #b8862a; }
+.act-member { border-left-style: dotted; }
+.said { font-style: italic; }
+.tag-passed { border-color: #4f6b34; background: #4f6b34; color: var(--parchment); }
+.tally { position: relative; height: 6px; border: 1px solid var(--ink); background: #e8c8b0; margin: 3px 0; max-width: 260px; }
+.tally-yes { height: 100%; background: #4f6b34; }
+.tally-need { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.ballots { list-style: none; padding: 0; margin: 2px 0; }
+.ballot { padding: 1px 0; }
+.ballot .mark { display: inline-block; width: 1.2em; text-align: center; font-weight: bold; }
+.ballot-yes .mark { color: #4f6b34; }
+.ballot-no .mark { color: var(--red); }
+.ballot-abstain, .ballot-silent { opacity: 0.75; }
+.temper-bar { display: inline-block; width: 40px; height: 6px; border: 1px solid var(--ink); vertical-align: middle; }
+.temper-bar > span { display: block; height: 100%; background: var(--red); }
+.thinking { margin: 2px 0 6px 12px; padding-left: 10px; }

@@ -49,8 +49,9 @@ Factions and diplomacy (M4). A *party* is a faction, or a player in no faction.
     {"type": "kick", "player": 41}                   # faction action
     {"type": "set_tax", "rate": 0.15}                # faction action
     {"type": "faction_transfer", "to": 41, "amount": 100}   # treasury -> a member (action)
-    {"type": "propose", "action": {...any faction action order...}}   # Commonwealth
-    {"type": "vote", "proposal": 77, "yes": true}
+    {"type": "propose", "action": {...any faction action order...}, "say": "Why"}   # Commonwealth
+    {"type": "vote", "proposal": 77, "yes": true, "say": "A remark for the record"}
+    {"type": "vote", "proposal": 77, "yes": null}   # abstain (on the record)
     {"type": "favor", "fp": 20}                      # cash in FP for treasury gold
     {"type": "propose_treaty", "to": 300,
      "clauses": {"nap": 20, "alliance": true, "mutual_defense": true, "peace": true,
@@ -643,8 +644,9 @@ def _validate_faction(
         pr = world.proposals.get(_int(order, "proposal"))
         if pr is None or fac is None or int(pr["faction"]) != fac.id:
             return ["no such proposal in your faction"]
-        if not isinstance(order.get("yes"), bool):
-            raise OrderError("'yes' must be true or false")
+        if order.get("yes") is not None and not isinstance(order.get("yes"), bool):
+            raise OrderError("'yes' must be true, false, or null to abstain")
+        _say(order)
         return []
     if fac is None and otype in (
         "invite",
@@ -672,6 +674,7 @@ def _validate_faction(
         assert fac is not None
         if fac.type != "commonwealth" or fac.state != "active":
             return ["only an established Commonwealth votes on proposals"]
+        _say(order)
         action = order.get("action")
         if not isinstance(action, dict) or action.get("type") not in FACTION_ACTIONS:
             return [f"the action must be one of {', '.join(FACTION_ACTIONS)}"]
@@ -901,13 +904,23 @@ _KEEP = {
     "kick": ("player",),
     "set_tax": ("rate",),
     "faction_transfer": ("to", "amount"),
-    "propose": ("action",),
-    "vote": ("proposal", "yes"),
+    "propose": ("action", "say"),
+    "vote": ("proposal", "yes", "say"),
     "propose_treaty": ("to", "clauses"),
     "accept_treaty": ("treaty",),
     "break_treaty": ("treaty",),
     "favor": ("fp",),
 }
+
+
+SAY_MAX = 140
+
+
+def _say(order: dict[str, Any]) -> None:
+    """A vote or proposal may carry a short remark for the record ("say")."""
+    say = order.get("say")
+    if say is not None and (not isinstance(say, str) or len(say) > SAY_MAX):
+        raise OrderError(f"'say' must be text of at most {SAY_MAX} characters")
 
 
 def normalize(world: World, balance: Balance, order: dict[str, Any]) -> dict[str, Any]:

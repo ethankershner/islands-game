@@ -88,6 +88,9 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
   the target votes no, as does a true dove (aggression below 0.3). The rest vote yes for a sure
   win (the Commonwealth's war fleet 1.5× the target's estimate) and otherwise **abstain**, leaving
   it to the hawks. Before abstaining existed, every war proposal failed 6 votes to 9 (seed 5).
+  Every NPC ballot and proposal carries a remark in character ("War is our trade.", "Not my
+  quarrel.", "Peace is good for trade."), and a vassal's call to war and the Monarch's answer
+  go on the political record (docs/08).
 - **Opinion** falls when someone declares war on the NPC or breaks a treaty with it. It rises while treaties hold, and drifts back toward 0.
 - **Diplomats** (1 in 11 NPCs) often offer non-aggression pacts and alliances to neighbours they like. Others occasionally do.
 - **Treaty offers** are answered by Opinion and archetype.

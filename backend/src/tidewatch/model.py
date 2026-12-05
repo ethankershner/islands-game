@@ -523,6 +523,9 @@ class World:
     factions: dict[int, Faction] = field(default_factory=dict)
     # Commonwealth proposals: id -> {faction, kind, payload, by, opens, closes, votes}
     proposals: dict[int, dict[str, Any]] = field(default_factory=dict)
+    # The political record (rules/politics.py): decided votes with every member's ballot,
+    # Monarchs' decrees, vassals urging war, joins and expulsions. Newest last, capped.
+    politics: list[dict[str, Any]] = field(default_factory=list)
     # Treaties: id -> {parties, clauses, proposed_by, tide, state, signed_tide}
     treaties: dict[int, dict[str, Any]] = field(default_factory=dict)
     messages: list[dict[str, Any]] = field(default_factory=list)
@@ -595,6 +598,7 @@ class World:
             "parleys": dict(sorted(self.parleys.items())),
             "factions": [f.to_dict() for _, f in sorted(self.factions.items())],
             "proposals": {str(k): v for k, v in sorted(self.proposals.items())},
+            "politics": list(self.politics),
             "treaties": {str(k): v for k, v in sorted(self.treaties.items())},
             "messages": list(self.messages),
             "intel": {str(k): v for k, v in sorted(self.intel.items())},
@@ -650,6 +654,7 @@ class World:
             fac = Faction.from_dict(fd)
             w.factions[fac.id] = fac
         w.proposals = {int(k): v for k, v in d.get("proposals", {}).items()}
+        w.politics = list(d.get("politics", []))
         w.treaties = {int(k): v for k, v in d.get("treaties", {}).items()}
         w.messages = list(d.get("messages", []))
         w.intel = {int(k): list(v) for k, v in d.get("intel", {}).items()}

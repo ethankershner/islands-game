@@ -27,6 +27,7 @@ from tidewatch.rules import (
     freight,
     intel,
     market,
+    politics,
     raids,
 )
 from tidewatch.rules import construction as con
@@ -167,6 +168,25 @@ def execute_party_action(ctx: TideContext, actor: int, order: dict[str, Any]) ->
             )
 
 
+def _decree(ctx: TideContext, pid: int, order: dict[str, Any]) -> None:
+    """Put a faction action taken directly (a Monarch's, or an independent's) on the record."""
+    w = ctx.world
+    fac = factions.faction_of(w, pid)
+    politics.record(
+        w,
+        {
+            "tide": ctx.tide,
+            "type": "decree",
+            "party": diplomacy.party_of(w, pid),
+            "faction": fac.name if fac else None,
+            "by": pid,
+            "by_name": w.players[pid].name,
+            "kind": order["type"],
+            "text": politics.describe(w, order, diplomacy.party_of(w, pid)),
+        },
+    )
+
+
 def phase_diplomacy(ctx: TideContext) -> None:
     w = ctx.world
     diplomacy.activate_wars(w, ctx.tide, ctx.log)
@@ -174,6 +194,7 @@ def phase_diplomacy(ctx: TideContext) -> None:
     for pid, order in ctx.orders_for(1):
         if not ctx.revalidate(pid, order):
             continue
+        _decree(ctx, pid, order)
         execute_party_action(ctx, pid, order)
 
 
@@ -189,6 +210,18 @@ def phase_governance(ctx: TideContext) -> None:
             fac = factions.faction_of(w, pid)
             assert fac is not None
             factions.invite(w, fac, int(order["player"]), ctx.tide, ctx.log)
+            politics.record(
+                w,
+                {
+                    "tide": ctx.tide,
+                    "type": "member",
+                    "party": fac.id,
+                    "faction": fac.name,
+                    "by": pid,
+                    "by_name": w.players[pid].name,
+                    "text": f"invited {w.players[int(order['player'])].name} to {fac.name}",
+                },
+            )
             ctx.log.add(
                 pid, ORDERS, f"Invited {w.players[int(order['player'])].name} to {fac.name}"
             )
@@ -200,10 +233,16 @@ def phase_governance(ctx: TideContext) -> None:
             fac = factions.faction_of(w, pid)
             assert fac is not None
             action = ords.normalize(w, b, order["action"])
-            factions.open_proposal(w, b, fac, pid, action["type"], action, ctx.tide, ctx.log)
+            factions.open_proposal(
+                w, b, fac, pid, action["type"], action, ctx.tide, ctx.log, order.get("say")
+            )
         elif kind == "vote":
-            factions.vote(w, pid, int(order["proposal"]), bool(order["yes"]))
+            yes = order.get("yes")
+            factions.vote(
+                w, pid, int(order["proposal"]), None if yes is None else bool(yes), order.get("say")
+            )
         else:
+            _decree(ctx, pid, order)
             execute_party_action(ctx, pid, order)
 
     def run_passed(fac: Any, by: int, _kind: str, action: dict[str, Any]) -> None:

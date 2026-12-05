@@ -438,6 +438,69 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body?: unknown) =>
   req<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
+/** The political record (rules/politics.py). */
+export interface Ballot {
+  id: number;
+  name: string;
+  vote: "yes" | "no" | "abstain" | "silent";
+  say: string | null;
+}
+
+export interface PoliticalAct {
+  tide: number;
+  type: "vote" | "decree" | "urge" | "answer" | "member";
+  party: number;
+  faction: string | null;
+  by: number;
+  by_name: string;
+  text: string;
+  kind?: string;
+  say?: string | null;
+  to?: number;
+  to_name?: string;
+  /** a Monarch's answer: agreed or refused */
+  yes?: boolean | number;
+  // votes
+  proposal?: number;
+  opened?: number;
+  closes?: number;
+  ballots?: Ballot[];
+  no?: number;
+  need?: number | null;
+  passed?: boolean | null;
+}
+
+export interface FactionMember {
+  id: number;
+  name: string;
+  npc: boolean;
+  archetype: string | null;
+  aggression: number | null;
+  leader: boolean;
+  islands: number;
+  thinking: string[];
+}
+
+export interface FactionRoster {
+  id: number;
+  name: string;
+  type: "kingdom" | "commonwealth";
+  state: string;
+  leader: number | null;
+  tax: number;
+  treasury: number;
+  founded: number;
+  members: FactionMember[];
+  enemies: { party: number; name: string }[];
+}
+
+export interface PoliticsView {
+  tide: number;
+  record: PoliticalAct[];
+  open: PoliticalAct[];
+  factions: FactionRoster[];
+}
+
 export const api = {
   world: () => req<WorldInfo>("/world"),
   map: (pid?: number) => req<WorldMap>(`/map${pid === undefined ? "" : `?player=${pid}`}`),
@@ -469,6 +532,7 @@ export const api = {
   simulate: (tides = 1) => post<{ tide: number }>(`/dev/advance?tides=${tides}&archive=false&bots=true`),
   observer: () => req<ObserverSummary>("/observer/summary"),
   observerFleets: () => req<ObserverFleet[]>("/observer/fleets"),
+  politics: (pid?: number) => req<PoliticsView>(`/politics${pid === undefined ? "" : `?player=${pid}`}`),
   observerPrices: (resource: string) =>
     req<{ resource: string; ports: PriceRow[] }>(`/observer/prices?resource=${encodeURIComponent(resource)}`),
 };

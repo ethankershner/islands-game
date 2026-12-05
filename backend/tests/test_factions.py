@@ -347,3 +347,59 @@ def test_ally_merchant_surrendering_does_not_crash(balance: Balance) -> None:
     attacker = _fleet(w, balance, c, h, {"frigate": 2}, stance="aggressive")
     run_tide(w, balance)
     assert attacker.id in w.fleets
+
+
+def _commonwealth(w: World, balance: Balance, members: list[int]) -> int:
+    a = members[0]
+    _submit(w, balance, a, {"type": "found_faction", "faction_type": "commonwealth", "name": "Fen"})
+    run_tide(w, balance)
+    fid = _fid(w, a)
+    for m in members[1:]:
+        _submit(w, balance, a, {"type": "invite", "player": m})
+    run_tide(w, balance)
+    for m in members[1:]:
+        _submit(w, balance, m, {"type": "join", "faction": fid})
+    run_tide(w, balance)
+    return fid
+
+
+def test_the_political_record_keeps_every_ballot(balance: Balance) -> None:
+    from tidewatch.rules import politics
+
+    w, (a, b, c, d) = _w(balance)
+    fid = _commonwealth(w, balance, [a, b, c])
+    war = {"type": "declare_war", "target": d}
+    _submit(w, balance, a, {"type": "propose", "action": war, "say": "They are weak."})
+    _submit(w, balance, b, {"type": "propose", "action": war})  # seconds it: one motion
+    run_tide(w, balance)
+    assert len(w.proposals) == 1
+    prop = next(iter(w.proposals))
+    assert politics.open_votes(w, None)[0]["yes"] == 2
+    _submit(w, balance, c, {"type": "vote", "proposal": prop, "yes": None, "say": "Not mine."})
+    for _ in range(3):
+        run_tide(w, balance)
+    votes = [e for e in w.politics if e["type"] == "vote"]
+    assert len(votes) == 1
+    v = votes[0]
+    assert v["passed"] and v["need"] == 60 and (v["yes"], v["no"]) == (2, 0)
+    ballots = {x["id"]: x for x in v["ballots"]}
+    assert ballots[a]["say"] == "They are weak." and ballots[c]["vote"] == "abstain"
+    assert ballots[c]["say"] == "Not mine."
+    assert "declare war on" in v["text"]
+    # Joins are public; the vote is the Commonwealth's own business.
+    kinds = {e["type"] for e in w.politics}
+    assert {"member", "vote"} <= kinds
+    assert not politics.visible(w, v, d) and politics.visible(w, v, b)
+    assert politics.visible(w, next(e for e in w.politics if e["type"] == "member"), d)
+    assert any(f["id"] == fid and len(f["members"]) == 3 for f in politics.roster(w))
+
+
+def test_a_monarchs_decrees_are_on_the_record(balance: Balance) -> None:
+    w, (a, b, c, d) = _w(balance)
+    _kingdom(w, balance, a, [b])
+    _submit(w, balance, a, {"type": "set_tax", "rate": 0.2})
+    _submit(w, balance, a, {"type": "declare_war", "target": d})
+    run_tide(w, balance)
+    texts = [e["text"] for e in w.politics if e["type"] == "decree" and e["by"] == a]
+    assert "set the tax at 20%" in texts
+    assert any(t.startswith("declare war on") for t in texts)

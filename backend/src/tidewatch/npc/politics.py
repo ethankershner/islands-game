@@ -136,11 +136,14 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
         for prid, pr in sorted(w.proposals.items()):
             if int(pr["faction"]) != fac.id or str(n.pid) in pr["votes"]:
                 continue
-            yes = _vote(n, pr)
-            if yes is None:
-                n.reasons.append(f"abstain on #{prid}")
+            if str(n.pid) in pr.get("abstain", {}):
                 continue
-            n.submit({"type": "vote", "proposal": prid, "yes": yes}, f"vote on #{prid}")
+            yes, say = _vote(n, pr)
+            how = "abstain" if yes is None else ("vote yes" if yes else "vote no")
+            vote: dict[str, Any] = {"type": "vote", "proposal": prid, "yes": yes}
+            if say:
+                vote["say"] = say
+            n.submit(vote, f"{how} on #{prid}: {say}" if say else f"{how} on #{prid}")
         # Treaties offered to the Commonwealth need a vote to accept.
         mine_party = dip.party_of(w, n.pid)
         for tid, t in sorted(w.treaties.items()):
@@ -156,13 +159,21 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
             )
             if not already and opinion_of(n, int(t["proposed_by"])) >= -20:
                 n.submit(
-                    {"type": "propose", "action": {"type": "accept_treaty", "treaty": tid}},
+                    {
+                        "type": "propose",
+                        "action": {"type": "accept_treaty", "treaty": tid},
+                        "say": "Peace is good for trade.",
+                    },
                     f"propose accepting treaty #{tid}",
                 )
                 break
         if fac.state == "active" and fac.tax_rate == 0:
             n.submit(
-                {"type": "propose", "action": {"type": "set_tax", "rate": 0.1}},
+                {
+                    "type": "propose",
+                    "action": {"type": "set_tax", "rate": 0.1},
+                    "say": "A modest tax, for a treasury that can help us.",
+                },
                 "propose a modest tax",
             )
         pending_grant = any(
@@ -170,7 +181,11 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
             for p in w.proposals.values()
         )
         if grant is not None and not pending_grant and rng.chance(fp(0.3)):
-            n.submit({"type": "propose", "action": grant}, "propose a grant to a member")
+            say = f"{w.players[int(grant['to'])].name} needs it more than the treasury."
+            n.submit(
+                {"type": "propose", "action": grant, "say": say},
+                "propose a grant to a member",
+            )
         # Propose peace in long wars.
         mine = dip.party_of(w, n.pid)
         for e in dip.enemy_parties(w, mine):
@@ -182,7 +197,11 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
             )
             if age > 8 and not pending and rng.chance(fp(0.3)):
                 n.submit(
-                    {"type": "propose", "action": {"type": "offer_peace", "target": e}},
+                    {
+                        "type": "propose",
+                        "action": {"type": "offer_peace", "target": e},
+                        "say": f"This war has run {age} Tides. Enough.",
+                    },
                     "propose peace",
                 )
 
@@ -204,33 +223,47 @@ def _grant(n: Npc, fac: Any) -> dict[str, Any] | None:
     return {"type": "faction_transfer", "to": poorest, "amount": amount}
 
 
-def _vote(n: Npc, pr: dict[str, Any]) -> bool | None:
-    """Yes, no, or None to abstain."""
+def _vote(n: Npc, pr: dict[str, Any]) -> tuple[bool | None, str]:
+    """Yes, no, or None to abstain, and the remark that goes on the record."""
     kind = pr["kind"]
     aggression = n.traits.get("aggression", 500)
     if kind == "declare_war":
-        if aggression > fp(0.6) or n.archetype in ("warlord", "corsair"):
-            return True
+        if n.archetype in ("warlord", "corsair"):
+            return True, "War is our trade."
+        if aggression > fp(0.6):
+            return True, "They have it coming."
         from tidewatch.npc.estimates import party_power
         from tidewatch.npc.military import party_war_power
 
         cfg = n.balance.npc["war"]
         target = int(pr["payload"].get("target") or 0)
         if not target or opinion_of(n, target) > int(cfg["dove_friendly_opinion"]):
-            return False  # we like them
+            return False, "They are our friends."
         if aggression < fp(cfg["easy_war_aggression"]):
-            return False  # a true dove
+            return False, "No war while I have a vote."
         if party_war_power(n) > mul(party_power(n, target), fp(cfg["easy_war_odds"])):
-            return True  # a sure win
-        return None  # not our quarrel: leave it to the hawks
+            return True, "We can't lose this one."
+        return None, "Not my quarrel."
     if kind == "break_treaty":
-        return aggression > fp(0.7)
+        if aggression > fp(0.7):
+            return True, "Paper never stopped a cannon."
+        return False, "Our word is worth more."
     if kind == "kick":
-        return False
+        return False, "We don't turn on our own."
     if kind in ("propose_treaty", "accept_treaty"):
         target = pr["payload"].get("to") or 0
-        return opinion_of(n, dip.party_of(n.world, int(target))) >= -10 if target else True
-    return True  # peace, taxes, transfers
+        if not target:
+            return True, "Peace is good for trade."
+        if opinion_of(n, dip.party_of(n.world, int(target))) >= -10:
+            return True, "We can deal with them."
+        return False, "I don't trust them."
+    if kind == "offer_peace":
+        return True, "Enough blood in the water."
+    if kind == "set_tax":
+        return True, "The treasury needs it."
+    if kind == "faction_transfer":
+        return True, "We look after our own."
+    return True, ""
 
 
 def _recruit(n: Npc, fac: Any, rng: Rng) -> None:

@@ -27,7 +27,7 @@ from tidewatch.engine import store
 from tidewatch.fixed import fmt
 from tidewatch.hexgrid import disk
 from tidewatch.model import World
-from tidewatch.rules import blockade, charting, intel, observer, profiles
+from tidewatch.rules import blockade, charting, intel, observer, politics, profiles
 from tidewatch.rules import orders as ords
 
 
@@ -503,6 +503,39 @@ def create_app(
             if seen is None or blockade.visible_to(w, game.balance, bl, player or 0, seen)
         ]
         return sorted(rows, key=lambda r: (r["end"] is not None, -(r["end"] or r["start"])))
+
+    @app.get("/api/politics")
+    def politics_view(
+        player: int | None = None, faction: int | None = None, limit: int = 200
+    ) -> dict[str, Any]:
+        """The political record, newest first: votes with every ballot, decrees, calls to
+        war and membership. With ?player=, what that captain may see (their own faction's
+        votes, and everyone's public acts) and only their own faction's roster; without it
+        (dev only), everything, with each NPC's temperament and latest thinking."""
+        w = game.load()
+        if player is None and not dev_mode:
+            raise HTTPException(400, "player required")
+        if player is not None:
+            _player(w, player)
+        rows = [
+            e
+            for e in reversed(w.politics)
+            if politics.visible(w, e, player) and (faction is None or e.get("party") == faction)
+        ][: max(1, min(limit, 600))]
+        roster = politics.roster(w)
+        if player is not None:
+            mine = w.players[player].faction
+            roster = [f for f in roster if f["id"] == mine]
+            for f in roster:
+                for m in f["members"]:
+                    m["aggression"] = None
+                    m["thinking"] = []
+        return {
+            "tide": w.tide,
+            "record": rows,
+            "open": politics.open_votes(w, player),
+            "factions": roster,
+        }
 
     @app.get("/api/blockades/{bid}")
     def blockade_detail(bid: int, player: int | None = None) -> dict[str, Any]:

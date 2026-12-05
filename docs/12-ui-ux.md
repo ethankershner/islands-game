@@ -96,6 +96,11 @@ Each item has a **one-tap action** where relevant ("Repair at nearest shipyard",
   it's for (warship, trader, settler ship, siege ship or scout), its role, its numbers (guns,
   hull, speed, cargo, crew, marines, mortars, colonists, upkeep, shipyard level) and, where
   known, its condition and crew.
+- **Politics view (built).** Each faction's card says how it decides, and lists its members,
+  with NPC kind and temper (dovish to fierce) for the observer and each NPC's latest thinking.
+  Below: the motions still on the table, then the record, filtered by votes, decrees, calls to war,
+  members and (off by default) treasury grants. A vote shows its tally against the share needed
+  and, unfolded, every member's ballot and remark.
 - **Island view:** an illustrated vignette that changes with the buildings on the island (a 2.5D painted style with modular building sprites).
 - **UI:** brass, leather and paper motifs, kept restrained. Readability comes first. Dark mode is supported (a "night chart").
 - **The Deep:** a bioluminescent teal-and-black palette that contrasts with the warm parchment world.

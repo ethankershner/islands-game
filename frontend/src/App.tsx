@@ -19,6 +19,7 @@ import { type Fit, MapView } from "./MapView";
 import { DispatchPanel, HerePanel, IntelPanel, MessagesPanel, OrdersPanel } from "./panels";
 import { BlockadeList, BlockadePanel } from "./blockade";
 import { PowersPanel, ProfilePanel, TradePanel, priceLine } from "./views";
+import { PoliticsPanel } from "./politics";
 
 type Tab = "dispatch" | "here" | "orders" | "intel" | "trade" | "powers" | "messages";
 
@@ -569,6 +570,7 @@ export function App() {
                   <PowersPanel pid={pid} tide={view.tide} parties={map.parties} onProfile={openProfile} />
                   <h4>Blockades</h4>
                   <BlockadeList rows={sieges} onOpen={openSiege} empty="No blockades you are part of or can see." />
+                  <PoliticsPanel pid={pid} tide={view.tide} onProfile={openProfile} />
                 </>
               ) : (
                 <ProfilePanel
