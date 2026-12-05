@@ -73,6 +73,7 @@ planner:
   port_detour: 8                 # sail up to this much farther than the nearest Free Port for a better market
   market_wait: 2                 # Tides to wait at port for bids to fill...
   market_raises: 3               # ...then raise a bid still short this many times, a Tide apart
+  want_margin: 1.5               # bid for this much of a shortfall, so the next project is covered
   input_stock_tides: 5           # keep this many Tides of a refinery's inputs; buy the rest
   sell_floor_mult: 0.6           # never sell below this
   bank_keep_treasury: 400        # deposit treasury gold above this (needs a Counting House)

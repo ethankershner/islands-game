@@ -51,8 +51,8 @@ SACRIFICE_ORDER = (
     "lumber_camp",
     "quarry",
     "armory",
-    "foundry",
     "mine",
+    "foundry",
     "workshop",
     "smelter",
 )

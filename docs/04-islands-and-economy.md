@@ -23,7 +23,7 @@
 | **Iron** | Smelter | 12 Ore + 6 Timber → 6 Iron | 15 |
 | **Tools** | Workshop | 4 Iron + 4 Planks → 4 Tools | 30 |
 | **Arms** | Armory | 4 Iron + 2 Planks → 4 Arms | 30 |
-| **Cannon** | Foundry | 12 Iron → 2 Cannon | 60 |
+| **Cannon** | Foundry | 8 Iron → 2 Cannon | 60 |
 
 1 Cannon item arms a ship with **2 guns**.
 

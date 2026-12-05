@@ -81,7 +81,8 @@ NPC merchants trade with captains first and fall back on the Company:
 - **Offers rest.** At the Free Port an NPC offers its surplus at about base value (105%) and leaves the offer resting when it sails home, so captains who come later can buy. Each visit it's still unsold, the ask drops 10%, until the Company takes it at 60%.
 - **Bids climb.** For what it wants it bids a little under base value (95%), and raises the bid 25% each Tide it waits at the port and each visit it's still short, up to the Company's price. A visit ends with the goods: from a captain if one offers them, otherwise from the Company.
 - **They pick their market.** A merchant sails to the nearest Free Port, unless one up to 8 hexes farther has captains bidding for its cargo, offering what it wants, or holding goods it left there.
-- **Specialists.** An ore island builds a mine and a smelter first, then a workshop (clearing a low-value building for it if it's full). Then a foundry and an armory. It buys the timber, planks and iron those need. What its refineries make is for sale above a small reserve. Wartime demolitions take the iron chain last.
+- **Specialists.** An ore island builds a mine and a smelter first. A Hall L1 island has room for one more refinery, so it specialises: **warlords and corsairs cast cannon** (a Foundry), and **everyone else makes tools** (a Workshop). Each buys what the other makes. A full island clears a low-value building for it, and keeps its last free plot for it until it can pay (unless it's at war without a Barracks). It buys the timber, planks and iron those need. What its refineries make is for sale above a small reserve. Wartime demolitions take the iron chain last.
+- **Loading.** A merchant loads the most valuable surplus first, so tools and cannon don't get left at home behind a hold full of stone. It bids for half again over what its current project lacks, so the next project doesn't wait a whole voyage.
 
 ## 5.4 Black markets
 

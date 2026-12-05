@@ -149,3 +149,24 @@ def test_an_npc_world_trades_between_captains(balance: Balance) -> None:
     assert (
         sum(1 for i in w.islands.values() for x in i.buildings.values() if x.type == "smelter") >= 3
     )
+
+
+def test_warlike_smelters_cast_cannon_and_the_rest_make_tools(balance: Balance) -> None:
+    w = generate_world(7, balance, players=0, npcs=6)
+    p = next(p for p in w.players.values() if p.npc)
+    n = planner.plan(w, balance, p.id)
+    assert n is not None
+    n.archetype = "warlord"
+    assert planner._specialty(n) == "foundry"
+    n.archetype = "builder"
+    assert planner._specialty(n) == "workshop"
+    recipe = balance.buildings["foundry"].process
+    assert recipe is not None
+    iron = recipe.inputs["iron"] * balance.base_value["iron"]
+    cannon = recipe.outputs["cannon"] * balance.base_value["cannon"]
+    assert cannon >= iron  # casting cannon doesn't destroy value
+
+
+def test_merchants_load_the_most_valuable_goods_first(balance: Balance) -> None:
+    goods = {"stone": fp(300), "tools": fp(40)}
+    assert planner._fit(goods, fp(100), balance.base_value) == {"tools": fp(40), "stone": fp(60)}

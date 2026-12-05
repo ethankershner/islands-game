@@ -122,7 +122,7 @@ buildings:
     workers: 10
     cost: {planks: 40, stone: 80, iron: 40, gold: 250}
     build_time: 4
-    process: {inputs: {iron: 12}, outputs: {cannon: 2}}
+    process: {inputs: {iron: 8}, outputs: {cannon: 2}}  # was 12 iron: 180 gold of iron for 120 of cannon
 
   harbor:
     category: infrastructure

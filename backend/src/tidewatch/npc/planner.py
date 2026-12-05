@@ -177,21 +177,27 @@ def _candidates(
         add_build("weavery", 45, "turn fiber into canvas")
     # Refining specialists (trade assessment 2026-12-05: in 200 Tides nobody built a
     # smelter, workshop, armory or foundry; every tool came from the Company). An ore
-    # island smelts, a smelter's island makes tools, then cannon and arms, buying the
-    # timber, planks and iron it lacks (see _input_wants).
+    # island smelts, then makes tools, or casts cannon if warlike (see _specialty), buying
+    # the timber, planks and iron it lacks (see _input_wants).
     smelts = has_building(home, "smelter")
+    craft = _specialty(n)
     if _count(home, "smelter") == 0 and (
         has_building(home, "mine") or stock.get("ore", 0) >= fp(150)
     ):
         add_build("smelter", 70 if home.deposits.get("ore") else 50, "turn ore into iron")
-    if _count(home, "workshop") == 0 and (smelts or stock.get("iron", 0) >= fp(20)):
+    if _count(home, "workshop") == 0 and (
+        (smelts and craft == "workshop") or stock.get("iron", 0) >= fp(20)
+    ):
         add_build(
             "workshop",
             78 if smelts else 66,
             "make tools (Hall upgrades, shipyards and ships need them)",
         )
-    if _count(home, "foundry") == 0 and smelts and has_building(home, "workshop"):
-        add_build("foundry", 52, "cast cannon for warships (ours, and to sell)")
+    if _count(home, "foundry") == 0 and smelts:
+        if craft == "foundry":
+            add_build("foundry", 78, "cast cannon for our warships, and to sell")
+        elif has_building(home, "workshop"):
+            add_build("foundry", 52, "cast cannon for warships (to sell)")
     if _count(home, "armory") == 0 and smelts and has_building(home, "workshop"):
         add_build("armory", 46, "make arms for soldiers and marines")
     if _count(home, "counting_house") == 0 and home.treasury > fp(300):
@@ -246,9 +252,10 @@ def _candidates(
     return out
 
 
-# What a full island with a smelter gives up to fit a Workshop: a toolmaker is worth more
-# than a second farm's worth of stone or a hemp field (trade assessment 2026-12-05).
-WORKSHOP_ROOM = (
+# What a full island with a smelter gives up to fit its specialty: a toolmaker or gun
+# founder is worth more than a second farm's worth of stone or a hemp field (trade
+# assessment 2026-12-05).
+SPECIALTY_ROOM = (
     "market",
     "warehouse",
     "watchtower",
@@ -257,33 +264,55 @@ WORKSHOP_ROOM = (
     "weavery",
     "quarry",
 )
+SPECIALTIES = {
+    "workshop": "build a Workshop: our iron makes tools",
+    "foundry": "build a Foundry: our iron casts cannon",
+}
 
 
-def _room_for_workshop(n: Npc) -> bool:
-    """A smelting island's next building is its Workshop: built as soon as it can pay,
-    and a full island first clears a low-value building for it."""
+def _specialty(n: Npc) -> str:
+    """What a smelting island makes of its iron. A Hall L1 island has room for one of a
+    Workshop or a Foundry: warlike captains cast cannon for their warships, the rest make
+    tools, and each buys what the other makes."""
+    from tidewatch.npc.military import WARLIKE
+
+    return "foundry" if n.archetype in WARLIKE else "workshop"
+
+
+def _room_for_specialty(n: Npc) -> bool:
+    """A smelting island's next building is its specialty (a Workshop or a Foundry):
+    built as soon as it can pay, with a plot kept for it until then, and a full island
+    first clears a low-value building. True when nothing else should be built."""
     home, b = n.home, n.balance
-    if not has_building(home, "smelter") or has_building(home, "workshop"):
+    craft = _specialty(n)
+    if not has_building(home, "smelter") or any(has_building(home, t) for t in SPECIALTIES):
         return False
-    if slots_total(home, b) - slots_used(home) > 0:
-        cost = level_cost(b.buildings["workshop"], 1, b)
+    free = slots_total(home, b) - slots_used(home)
+    if free > 0:
+        cost = level_cost(b.buildings[craft], 1, b)
         if can_pay(home, cost, bank_for(home, n.player)):
+            from tidewatch.rules.diplomacy import enemies_of
+
+            if free > 1 or (enemies_of(n.world, n.pid) and not has_building(home, "barracks")):
+                return False  # room to spare, or at war a Barracks comes first
+            # Hold the plot for it (a farm took it while iron came in, seed 77) and buy
+            # what's missing.
             n.memory["wants"] = {
                 r: q - home.storage.get(r, 0)
                 for r, q in cost.items()
                 if r != GOLD and q > home.storage.get(r, 0)
             }
-            return False
+            n.reasons.append(f"keep a plot for a {craft.title()}: buying its materials")
+            return True
         return n.submit(
-            {"type": "build", "island": home.id, "building": "workshop"},
-            "build a Workshop: our iron makes tools",
+            {"type": "build", "island": home.id, "building": craft}, SPECIALTIES[craft]
         )
-    for btype in WORKSHOP_ROOM:
+    for btype in SPECIALTY_ROOM:
         victim = next((x for _, x in sorted(home.buildings.items()) if x.type == btype), None)
         if victim is not None:
             return n.submit(
                 {"type": "demolish", "island": home.id, "building_id": victim.id},
-                f"demolish the {btype} to make room for a Workshop",
+                f"demolish the {btype} to make room for a {craft.title()}",
             )
     return False
 
@@ -292,7 +321,7 @@ def plan_construction(n: Npc) -> None:
     from tidewatch.npc import military
 
     n.memory["wants"] = {}
-    if n.home.build_queue or _room_for_workshop(n):
+    if n.home.build_queue or _room_for_specialty(n):
         return
     from tidewatch.npc import colonize
 
@@ -442,9 +471,11 @@ def _surplus(n: Npc) -> dict[str, int]:
     return out
 
 
-def _fit(goods: dict[str, int], room: int) -> dict[str, int]:
+def _fit(goods: dict[str, int], room: int, values: dict[str, int]) -> dict[str, int]:
+    """What fits in the hold, the most valuable goods first: biggest-pile-first filled it
+    with stone and left a toolmaker's tools at home (seed 5)."""
     out: dict[str, int] = {}
-    for res, q in sorted(goods.items(), key=lambda kv: (-kv[1], kv[0])):
+    for res, q in sorted(goods.items(), key=lambda kv: (-values.get(kv[0], 0), kv[0])):
         if room <= 0:
             break
         take = min(q, (room // Q) * Q)
@@ -514,7 +545,7 @@ def plan_trade(n: Npc) -> None:
         if n.archetype == "trader" and _try_freight(n, ship, trip):
             return
         room = ords.cargo_capacity(ship, b) - ship.cargo_used()
-        sell = _fit(_surplus(n), room)
+        sell = _fit(_surplus(n), room, b.base_value)
         wants = n.memory.get("wants", {})
         appetite = mul(fp(n.cfg("min_trip_cargo")), max(Q, 2 * Q - n.vigor))
         if sum(sell.values()) >= appetite or (wants and n.player.bank_gold > fp(50)):
@@ -658,7 +689,7 @@ def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
             return
         bought = {r: (q // Q) * Q for r, q in store.items() if r in wants and q >= Q}
         room = ords.cargo_capacity(ship, n.balance) - ship.cargo_used()
-        load = _fit(bought, room)
+        load = _fit(bought, room, n.balance.base_value)
         if load:
             n.submit(
                 {"type": "load", "fleet": ship.id, "goods": _goods_order(load)}, "load purchases"
@@ -689,7 +720,9 @@ def _post_buys(n: Npc, port: Island, trip: dict[str, Any]) -> None:
             bids[res] = 0
         for o in resting:
             n.submit({"type": "cancel_order", "order": o.id}, f"raise the bid for {res}")
-        need = q - store.get(res, 0)
+        # Buy a margin over the shortfall: buying exactly what one project lacked left the
+        # next one a whole voyage behind (seed 5: 15 Tides for 10 planks and a tool).
+        need = mul(q, fp(n.cfg("want_margin"))) - store.get(res, 0)
         price = _bid(n, port, res)
         if need < Q or price <= 0:
             continue

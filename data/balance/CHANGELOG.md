@@ -3,6 +3,35 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: gun founders
+
+Foundries never got built: a Hall L1 island has 9 plots, and a smelter island's farms,
+housing, harbour, counting house, mine and smelter leave room for one of a workshop or a
+foundry. Foundries also turned 180 gold of iron into 120 of cannon. 30 NPCs, 300 Tides
+(seed 77 / 5):
+
+| Measure | Before | After |
+|---------|--------|-------|
+| Foundries | 0 / 0 | 3 / 2 |
+| Cannon cast | 0 | 317 / 361 |
+| Tools traded between captains (200 Tides) | 235 / 397 | 440 / 523 (300 Tides) |
+| Islands at Hall 2+ at Tide 200 | 10 / 16 | 13 / 15 |
+| Trade between captains | 15% / 27% | 17% / 26% |
+| Islands held at Tide 300 | (not run) | 36 / 41 |
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| Foundry recipe (`buildings.yaml`) | 12 iron → 2 cannon | 8 iron → 2 cannon | 180 gold of iron made 120 of cannon |
+| Smelter specialty (`npc/planner.py`) | a workshop, then a foundry | warlords and corsairs a foundry, others a workshop | No room for both at Hall L1 (seed 5) |
+| Keep a plot for the specialty | (none) | the last free plot, unless at war without a Barracks | A farm took the cleared plot while iron came in (seed 77) |
+| `SACRIFICE_ORDER` | foundry before the mine | foundry after it | A Barracks demolished the new foundry the next Tide |
+| Loading surplus (`_fit`) | biggest piles first | most valuable first | Stone filled the hold; 1,200 of 1,400 tools stayed home (seed 5) |
+| `want_margin` (`npc.yaml`) | (none) | 1.5 | Buying exactly one project's shortfall: 15 Tides for 10 planks and a tool (seed 5) |
+
+Still open: hardly any new warships by Tide 300. A warlord's one slipway is busy with
+Settler's Barques, and a sloop needs planks, canvas, resin, iron and cannon, often a voyage
+each.
+
 ## 2026-12-05: captains trade with each other
 
 The trade assessment (`playtests/sims/trade-assessment-2026-12-05.md`) found the Mainland
