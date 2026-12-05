@@ -125,6 +125,10 @@ def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
         add("barracks", 85 if at_war else 58, "train soldiers and marines")
     if _count(home, "shipyard") == 0 and warlike:
         add("shipyard", 62, "build warships")
+    elif _count(home, "shipyard") == 0 and at_war and n.archetype in WARLIKE:
+        # At war a warlord needs warships now, not after Hall L2 (300 Tides, 30 NPCs:
+        # 3-4 warships launched, most warlords never had a yard). See _yard_room.
+        add("shipyard", 70, "build warships: we're at war")
     if n.archetype == "schemer" and _count(home, "watchtower") == 0:
         add("watchtower", 60, "eyes on the sea: intel to trade")
     if at_war and _count(home, "fort") == 0:
@@ -343,14 +347,45 @@ def _ring1(h: tuple[int, int]) -> list[tuple[int, int]]:
     return neighbors(h)
 
 
-def _want(n: Npc, cost: dict[str, int]) -> None:
+def _want(n: Npc, cost: dict[str, int], first: bool = False) -> None:
+    """Add a cost's shortfall to the wants; ``first`` puts those goods ahead of every
+    other want when the merchant bids (a warship at war)."""
     wants = n.memory.setdefault("wants", {})
+    if first:
+        ahead = n.memory.setdefault("first", [])
+        ahead.extend(r for r in sorted(cost) if r != "gold" and r not in ahead)
     for res, need in cost.items():
         if res == "gold":
             continue
         short = need - n.home.storage.get(res, 0)
         if short > 0:
             wants[res] = max(wants.get(res, 0), short)
+
+
+def _yard_room(n: Npc, enemies: list[int]) -> None:
+    """A full warlike island at war, with its Barracks, clears a low-value building for a
+    Shipyard (never the farms, the iron chain or the harbour)."""
+    from tidewatch.npc.planner import SPECIALTY_ROOM
+    from tidewatch.rules.buildings import slots_total, slots_used
+
+    home = n.home
+    if (
+        not enemies
+        or n.archetype not in WARLIKE
+        or home.build_queue
+        or not has_building(home, "barracks")
+        or has_building(home, "shipyard")
+        or slots_used(home) < slots_total(home, n.balance)
+    ):
+        return
+    for btype in SPECIALTY_ROOM:
+        victim = next((x for _, x in sorted(home.buildings.items()) if x.type == btype), None)
+        if victim is not None:
+            n.submit(
+                {"type": "demolish", "island": home.id, "building_id": victim.id},
+                f"demolish the {btype} to make room for a Shipyard (war)",
+            )
+            return
 
 
 def _train(n: Npc, unit: str, count: int) -> None:
@@ -436,6 +471,7 @@ def plan_military(n: Npc) -> None:
                     "merchants avoid fights in wartime",
                 )
 
+    _yard_room(n, enemies)
     _council_of_war(n, enemies, acts)
     if not warlike:
         return
@@ -457,7 +493,7 @@ def plan_military(n: Npc) -> None:
     # Build warships (and keep wanting the goods for one waiting on the slipway).
     for proj in home.ship_queue:
         if not proj.started and proj.target in b.ships and proj.target != "settlers_barque":
-            _want(n, dict(b.ships[proj.target].cost))
+            _want(n, dict(b.ships[proj.target].cost), first=bool(enemies))
     if n.vigor >= fp(0.3) and has_building(home, "shipyard") and not home.ship_queue:
         target_ships = 3 + mul(fp(6), mul(aggression, n.vigor)) // Q
         n_ships = sum(len(f.ships) for f in ships)
@@ -467,7 +503,7 @@ def plan_military(n: Npc) -> None:
             if not can_pay(home, cost, n.player if has_building(home, "counting_house") else None):
                 n.submit({"type": "build_ship", "island": home.id, "class": cls}, f"build a {cls}")
             else:
-                _want(n, cost)
+                _want(n, cost, first=bool(enemies))
 
     # Marines for the war fleet.
     if ships and has_building(home, "barracks"):

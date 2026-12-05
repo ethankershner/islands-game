@@ -68,9 +68,13 @@ def war_nearby(n: Npc) -> bool:
 
 
 def wants_to_expand(n: Npc) -> bool:
+    from tidewatch.npc.military import WARLIKE
+
     w = n.world
     if war_nearby(n):
         return False
+    if n.archetype in WARLIKE and enemies_of(w, n.pid):
+        return False  # a warlord at war wants its slipway for warships, not a Barque
     held = w.islands_of(n.pid)
     if len(held) >= ambition(n):
         return False

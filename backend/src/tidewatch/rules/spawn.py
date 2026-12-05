@@ -38,6 +38,11 @@ def settle_home(
     island.storage = {str(k): fp(v) for k, v in start["goods"].items()}
 
     types = [str(t) for t in start["buildings"]]
+    if player.kind == "npc" and player.npc:
+        # Warlike NPC captains start with a yard (npc.yaml war.start_buildings).
+        arch = str(player.npc.get("archetype", ""))
+        extra = balance.npc.get("war", {}).get("start_buildings", {}).get(arch, [])
+        types += [str(t) for t in extra]
     for pref in start["gatherer_preference"]:
         if _deposit_ok(island, str(pref), balance):
             types.append(str(pref))

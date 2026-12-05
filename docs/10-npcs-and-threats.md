@@ -76,8 +76,21 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
   - A warlike vassal of a Kingdom urges the Monarch, who decides (the council of war).
   - After a peace, no NPC redeclares on the same side for 30 Tides (a truce).
   - Commonwealth votes on war (see NPC politics below).
-- **Known limitation:** NPCs still rarely take an island. Navies stay small: warships wait on
-  cannon and canvas, which NPCs buy rather than make.
+- **Warships (`npc.yaml` `war.start_buildings`).** Warlords and Corsairs start with a
+  Shipyard; otherwise they waited for Hall L2 to build one. At war:
+  - a warship's goods are bid for before any other want;
+  - a warlord doesn't use its slipway for a Settler's Barque;
+  - a warlike island without a Shipyard builds one at Hall L1, demolishing a low-value
+    building to make room once it has its Barracks.
+- **Hunger comes first.** An island eating more than it grows, with less than
+  `food_reserve_tides` of food left, buys `food_import_tides` of the shortfall. Food, and the
+  timber for a new farm or fishery, are bid for first, at the Company's price, at the nearest
+  Free Port. A raid can burn the farm and fishery in one go.
+- **Known limitations:**
+  - NPCs still rarely take an island.
+  - Warships are sloops: a level-2 Shipyard needs Hall L2, which few warlords reach.
+  - A home far from a Free Port that loses its farms may not recover: the food is eaten by
+    the crew on the voyage home.
 
 ### NPC politics (M4)
 

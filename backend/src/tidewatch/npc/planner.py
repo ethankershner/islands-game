@@ -293,8 +293,12 @@ def _room_for_specialty(n: Npc) -> bool:
         if can_pay(home, cost, bank_for(home, n.player)):
             from tidewatch.rules.diplomacy import enemies_of
 
-            if free > 1 or (enemies_of(n.world, n.pid) and not has_building(home, "barracks")):
-                return False  # room to spare, or at war a Barracks comes first
+            hungry = food_production_estimate(home, b) < mul(
+                food_demand(n.world, b, home), fp(1.1)
+            )
+            at_war = bool(enemies_of(n.world, n.pid))
+            if free > 1 or hungry or (at_war and not has_building(home, "barracks")):
+                return False  # room to spare, a farm first, or at war a Barracks first
             # Hold the plot for it (a farm took it while iron came in, seed 77) and buy
             # what's missing.
             n.memory["wants"] = {
@@ -317,11 +321,78 @@ def _room_for_specialty(n: Npc) -> bool:
     return False
 
 
+FOOD_BUILDINGS = ("farm", "fishery")
+
+
+def _hurry(n: Npc, wants: dict[str, int]) -> None:
+    """A hungry island buys what its farm or fishery lacks first, at the Company's price:
+    a warlord raided down to its barracks bid for timber at 95% and climbing, and starved
+    for 13 Tides waiting for 20 timber (seed 42, Tide 48)."""
+    home = n.home
+    if food_production_estimate(home, n.balance) >= food_demand(n.world, n.balance, home):
+        return
+    n.memory["first"] = sorted(set(n.memory.get("first", [])) | set(wants))
+    n.memory["urgent"] = sorted(set(n.memory.get("urgent", [])) | set(wants))
+
+
+def _food_wants(n: Npc) -> None:
+    """An island eating more than it grows, with less than ``food_reserve_tides`` of food
+    left, buys ``food_import_tides`` of the shortfall, urgently: a raid that burns the farm
+    and fishery leaves the island nothing to eat until a new farm's timber arrives."""
+    home, b = n.home, n.balance
+    demand = food_demand(n.world, b, home)
+    short = demand - food_production_estimate(home, b)
+    have = home.storage.get("food", 0)
+    if short <= 0 or have >= demand * int(n.cfg("food_reserve_tides")):
+        return
+    need = short * int(n.cfg("food_import_tides")) - have
+    if need < Q:
+        return
+    wants = n.memory.setdefault("wants", {})
+    wants["food"] = max(int(wants.get("food", 0)), need)
+    n.memory["first"] = sorted(set(n.memory.get("first", [])) | {"food"})
+    n.memory["urgent"] = sorted(set(n.memory.get("urgent", [])) | {"food"})
+    n.reasons.append("want food: the island is going hungry")
+
+
+def _feed_queue(n: Npc) -> None:
+    """A project waiting in the queue keeps wanting what it lacks: a farm queued when the
+    goods were there sat unstarted for 140 Tides, and nothing else got built (seed 77)."""
+    from tidewatch.rules.construction import project_cost
+
+    home, b = n.home, n.balance
+    p = home.build_queue[0]
+    if p.started:
+        return
+    cost = project_cost(p, home, b)
+    bank = bank_for(home, n.player)
+    missing = can_pay(home, cost, bank)
+    wants = n.memory.setdefault("wants", {})
+    for r in missing:
+        if r != GOLD and cost[r] > home.storage.get(r, 0):
+            wants[r] = max(int(wants.get(r, 0)), cost[r] - home.storage.get(r, 0))
+    if GOLD in missing and bank is None and n.player.bank_gold > cost[GOLD]:
+        short = cost[GOLD] - home.treasury
+        n.submit(
+            {"type": "withdraw", "island": home.id, "amount": short // Q + 20},
+            f"bring gold home from the Bank for the {p.target}",
+        )
+    if missing:
+        n.reasons.append(f"want {', '.join(sorted(missing))} for the queued {p.target}")
+    if p.target in FOOD_BUILDINGS:
+        _hurry(n, wants)
+
+
 def plan_construction(n: Npc) -> None:
     from tidewatch.npc import military
 
     n.memory["wants"] = {}
-    if n.home.build_queue or _room_for_specialty(n):
+    n.memory["first"] = []
+    n.memory["urgent"] = []
+    if n.home.build_queue:
+        _feed_queue(n)
+        return
+    if _room_for_specialty(n):
         return
     from tidewatch.npc import colonize
 
@@ -356,6 +427,8 @@ def plan_construction(n: Npc) -> None:
         if wants:
             n.memory["wants"] = wants
             n.reasons.append(f"want {', '.join(sorted(wants))} for: {why}")
+            if order.get("building") in FOOD_BUILDINGS:
+                _hurry(n, wants)
             return
 
 
@@ -496,6 +569,8 @@ def _best_port(n: Npc, sell: dict[str, int], wants: dict[str, int]) -> Island | 
     near = _nearest_free_port(w, n.home)
     if near is None:
         return None
+    if n.memory.get("urgent"):
+        return near  # a hungry island takes no detour
     reach = distance(near.hex, n.home.hex) + int(n.cfg("port_detour"))
     best, best_score = near, 0
     for port in sorted(w.free_ports(), key=lambda p: p.id):
@@ -623,6 +698,8 @@ def _bid(n: Npc, port: Island, res: str) -> int:
     every visit it went unbought, up to the Company's selling price."""
     w, b = n.world, n.balance
     _, c_sell = company_prices(w, b, port.id, res)
+    if res in n.memory.get("urgent", []):
+        return c_sell
     streak = int(n.memory.get("bids", {}).get(res, 0))
     mult = fp(n.cfg("bid_mult")) + streak * fp(n.cfg("bid_step"))
     return min(c_sell, mul(b.base_value[res], mult))
@@ -666,8 +743,10 @@ def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
         for o in _mine_at(n, port, "sell"):
             n.submit({"type": "cancel_order", "order": o.id}, f"reprice {o.resource}")
         for res, q in sorted(ship.cargo.items()):
-            if q >= Q and res not in wants:
-                _sell(n, port, res, sellable_at(w, port, n.pid, res), f"offer {res}")
+            # Offer what home doesn't want; of a good it wants, only the excess.
+            extra = sellable_at(w, port, n.pid, res) - int(wants.get(res, 0))
+            if q >= Q and extra >= Q:
+                _sell(n, port, res, min(extra, q), f"offer {res}")
         _post_buys(n, port, {"wants": wants})
         trip.update(step=1, since=w.tide, raises=0)
         return
@@ -689,6 +768,19 @@ def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
             return
         bought = {r: (q // Q) * Q for r, q in store.items() if r in wants and q >= Q}
         room = ords.cargo_capacity(ship, n.balance) - ship.cargo_used()
+        # Leave in Free Port storage what home doesn't want, to make room: a hold full
+        # of unsold iron sailed home and back for 30 Tides while the purchases waited
+        # at the port (seed 77).
+        leave = {
+            r: ((q - int(wants.get(r, 0))) // Q) * Q
+            for r, q in ship.cargo.items()
+            if q - int(wants.get(r, 0)) >= Q
+        }
+        if bought and leave and n.submit(
+            {"type": "unload", "fleet": ship.id, "goods": _goods_order(leave)},
+            "leave unsold goods in the Free Port store",
+        ):
+            room += sum(leave.values())
         load = _fit(bought, room, n.balance.base_value)
         if load:
             n.submit(
@@ -712,7 +804,15 @@ def _post_buys(n: Npc, port: Island, trip: dict[str, Any]) -> None:
     budget = mul(n.player.bank_gold, fp(0.7))
     for res in sorted(set(bids) - set(wants)):
         bids.pop(res, None)
-    for res, q in sorted(wants.items()):
+    # Fund a warship's goods at war first, then the cheapest wants: bidding in
+    # alphabetical order spent a poor warlord's budget on planks and tools for the Hall,
+    # and the last 20 resin for a sloop never came (seed 5, Tides 200-300).
+    first = n.memory.get("first", [])
+    order = sorted(
+        wants.items(),
+        key=lambda kv: (kv[0] not in first, mul(kv[1], _bid(n, port, kv[0])), kv[0]),
+    )
+    for res, q in order:
         resting = _mine_at(n, port, "buy", res)
         if res in bids:
             bids[res] = int(bids[res]) + 1  # still wanted since we last bid: bid higher
@@ -875,6 +975,7 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
 
     remember(n)
     plan_construction(n)
+    _food_wants(n)
     _input_wants(n)
     plan_colony_construction(n)
     plan_politics(n)

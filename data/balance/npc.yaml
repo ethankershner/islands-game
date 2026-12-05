@@ -43,6 +43,9 @@ war:                             # NPC war-making (npc/military.py)
   # wars can start in the first month (wars came only after Tide 250 without, seed 77).
   start_ships: {warlord: [brigantine, merchantman], corsair: [brigantine, merchantman]}
   start_marines: {warlord: 20, corsair: 20}
+  # ...and a Shipyard: otherwise a warlord waited for Hall L2 to build one, and 30 NPCs
+  # launched 1-6 warships in 300 Tides (seeds 77 and 5).
+  start_buildings: {warlord: [shipyard], corsair: [shipyard]}
 
 colonize:                        # NPC expansion (npc/colonize.py)
   max_islands: {builder: 5, warlord: 2, trader: 3, diplomat: 3, schemer: 3, corsair: 1}   # warlords take islands by force instead
@@ -60,6 +63,7 @@ colonize:                        # NPC expansion (npc/colonize.py)
 
 planner:
   food_reserve_tides: 6          # keep this many Tides of food at home
+  food_import_tides: 10          # below that and short of food: buy this many Tides' shortfall
   goods_reserve: 60              # keep this much of each construction good at home
   made_goods_reserve: 25         # ...but sell what our own refineries make above this
   sell_surplus_fraction: 0.5     # sell goods above this fraction of storage capacity

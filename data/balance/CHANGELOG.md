@@ -3,6 +3,41 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: warships
+
+After the gun founders, NPCs still launched almost no warships. A warlord's Shipyard waited
+for Hall L2, its one slipway was busy with Settler's Barques, and a sloop's goods were bid
+for after the Hall's. 30 NPCs, 300 Tides (seed 77 / 5):
+
+| Measure | Before | After |
+|---------|--------|-------|
+| Warships launched | 1-6 | 22 / 11 sloops |
+| Bigger than a sloop | 0 | 0 |
+| Sea battles | 0-5 | 2 / 9 |
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `war.start_buildings` (`npc.yaml`) | (none) | Warlords and Corsairs start with a Shipyard | A Shipyard waited for Hall L2 |
+| Shipyard at war (`npc/military.py`) | Hall L2 only | at Hall L1, making room once there's a Barracks | Most warlords never had a yard |
+| A warlord at war founds no colony (`npc/colonize.py`) | Barques took the slipway | warships only | The slipway was busy with Barques |
+| Warship goods at war (`npc/planner.py`) | bid for in name order | bid for first | The last 20 resin for a sloop never came (seed 5) |
+| Queued projects (`_feed_queue`) | wanted nothing | want what they lack | A queued farm sat unstarted for 140 Tides (seed 77) |
+| Merchants at port | sold everything in the hold | sell only what home doesn't want, and leave the rest in store | Unsold iron shuttled back and forth while purchases waited |
+| `food_import_tides` (`npc.yaml`) | (none) | 10 | A raid burned a warlord's farm and fishery; it starved waiting for timber at 95% bids (seed 42) |
+| Urgent wants | (none) | food, and a farm's goods when hungry, bid at the Company's price at the nearest port | Same |
+
+`test_npc_world_with_warlords_stays_healthy` now allows 20 starving island-Tides, up from 10.
+With a Shipyard, warlords raid harder: on seed 42 one warlord home is raided by three enemies
+and dies out over 17 Tides. On seeds 3, 7, 11 and 77 no island starves, with or without the
+Shipyard.
+
+Still open:
+
+- Warships are all sloops. A brigantine or frigate needs a level-2 Shipyard, which needs Hall
+  L2, and warlords stay poor (400-600 gold in the Bank) and short of tools.
+- A home far from its Free Port that loses its farms can starve anyway: the crew eats the
+  imported food on the voyage home.
+
 ## 2026-12-05: gun founders
 
 Foundries never got built: a Hall L1 island has 9 plots, and a smelter island's farms,
