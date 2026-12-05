@@ -78,4 +78,6 @@ def test_npc_world_with_factions_stays_healthy(balance: Balance) -> None:
 
     res = run_sim(42, balance, tides=100, npcs=40)
     assert res.rows[-1]["pop"] > res.rows[0]["pop"] * 1.5
-    assert sum(r["starving_islands"] for r in res.rows) <= 5
+    # Wars start in the first month now, and a raided island can go hungry for a while
+    # (seed 42: one island, Tides 61-81). What must not happen is famine spreading.
+    assert max(r["starving_islands"] for r in res.rows) <= 2

@@ -136,7 +136,11 @@ def _faction_duties(n: Npc, fac: Any, acts: bool, rng: Rng) -> None:
         for prid, pr in sorted(w.proposals.items()):
             if int(pr["faction"]) != fac.id or str(n.pid) in pr["votes"]:
                 continue
-            n.submit({"type": "vote", "proposal": prid, "yes": _vote(n, pr)}, f"vote on #{prid}")
+            yes = _vote(n, pr)
+            if yes is None:
+                n.reasons.append(f"abstain on #{prid}")
+                continue
+            n.submit({"type": "vote", "proposal": prid, "yes": yes}, f"vote on #{prid}")
         # Treaties offered to the Commonwealth need a vote to accept.
         mine_party = dip.party_of(w, n.pid)
         for tid, t in sorted(w.treaties.items()):
@@ -200,11 +204,25 @@ def _grant(n: Npc, fac: Any) -> dict[str, Any] | None:
     return {"type": "faction_transfer", "to": poorest, "amount": amount}
 
 
-def _vote(n: Npc, pr: dict[str, Any]) -> bool:
+def _vote(n: Npc, pr: dict[str, Any]) -> bool | None:
+    """Yes, no, or None to abstain."""
     kind = pr["kind"]
     aggression = n.traits.get("aggression", 500)
     if kind == "declare_war":
-        return aggression > fp(0.6) or n.archetype in ("warlord", "corsair")
+        if aggression > fp(0.6) or n.archetype in ("warlord", "corsair"):
+            return True
+        from tidewatch.npc.estimates import party_power
+        from tidewatch.npc.military import party_war_power
+
+        cfg = n.balance.npc["war"]
+        target = int(pr["payload"].get("target") or 0)
+        if not target or opinion_of(n, target) > int(cfg["dove_friendly_opinion"]):
+            return False  # we like them
+        if aggression < fp(cfg["easy_war_aggression"]):
+            return False  # a true dove
+        if party_war_power(n) > mul(party_power(n, target), fp(cfg["easy_war_odds"])):
+            return True  # a sure win
+        return None  # not our quarrel: leave it to the hawks
     if kind == "break_treaty":
         return aggression > fp(0.7)
     if kind == "kick":

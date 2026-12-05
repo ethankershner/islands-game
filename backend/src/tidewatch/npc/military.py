@@ -61,18 +61,31 @@ def _count(island: Island, btype: str) -> int:
     return built + queued
 
 
+def is_warship_fleet(f: Fleet, balance: Any) -> bool:
+    """Built for war: not merchants, colonists or the starting scout sloop."""
+    classes = {s.cls for s in f.ships.values()}
+    if classes & {"merchantman", "settlers_barque"}:
+        return False
+    if classes == {"sloop"} and len(f.ships) == 1 and f.name.startswith("Sloop of "):
+        return False
+    return any(balance.ships[s.cls].guns >= MIN_WARSHIP_GUNS for s in f.ships.values())
+
+
 def warships(n: Npc) -> list[Fleet]:
     """Fleets built for war: not merchants, colonists or the starting scout sloop."""
-    out = []
-    for f in n.world.fleets_of(n.pid):
-        classes = {s.cls for s in f.ships.values()}
-        if classes & {"merchantman", "settlers_barque"}:
-            continue
-        if classes == {"sloop"} and len(f.ships) == 1 and f.name.startswith("Sloop of "):
-            continue
-        if any(n.balance.ships[s.cls].guns >= MIN_WARSHIP_GUNS for s in f.ships.values()):
-            out.append(f)
-    return out
+    return [f for f in n.world.fleets_of(n.pid) if is_warship_fleet(f, n.balance)]
+
+
+def party_war_power(n: Npc) -> int:
+    """The war fleets of this captain's whole side (a Monarch counts the kingdom's)."""
+    mine = party_of(n.world, n.pid)
+    return sum(
+        fleet_power(f, n.balance)
+        for _, f in sorted(n.world.fleets.items())
+        if f.owner in n.world.players
+        and party_of(n.world, f.owner) == mine
+        and is_warship_fleet(f, n.balance)
+    )
 
 
 def war_power(n: Npc) -> int:
@@ -165,6 +178,56 @@ def warship_class(n: Npc, home: Island, n_ships: int) -> str:
             return "frigate"
         return "brigantine"
     return "sloop"
+
+
+def in_truce(n: Npc, a: int, b: int) -> bool:
+    """Peace between parties a and b was made within the war ``truce_tides``. Without a
+    truce a Commonwealth redeclared on the same Kingdom within days of every peace, and
+    the war never left the map (simulation, seed 5)."""
+    w = n.world
+    since = w.tide - int(n.balance.npc["war"]["truce_tides"])
+    for c in reversed(w.chronicle):
+        if int(c["tide"]) < since:
+            return False
+        if c["kind"] == "peace" and {c.get("a"), c.get("b")} == {a, b}:
+            return True
+    return False
+
+
+def _council_of_war(n: Npc, enemies: list[int], acts: bool) -> None:
+    """A Monarch (of any temper) hears a vassal's call to war and may answer it.
+
+    Without this, a warlord in a kingdom could never start a war, and kingdoms are most
+    of the map: no NPC war in 300 Tides (simulation, seed 77).
+    """
+    w, b = n.world, n.balance
+    urged = n.memory.get("war_urged")
+    if not urged or enemies or not acts:
+        return
+    if w.tide - int(urged.get("tide", -99)) > 3:
+        n.memory.pop("war_urged", None)
+        return
+    fac = faction_of(w, n.pid)
+    if fac is None or fac.type != "kingdom" or fac.leader != n.pid:
+        return
+    target = int(urged["party"])
+    mine = party_of(w, n.pid)
+    if target == mine or allied(w, target, mine, w.tide) or in_truce(n, target, mine):
+        return
+    from tidewatch.npc.estimates import party_power
+
+    ratio_ = fp(b.npc["war"]["power_ratio"])
+    if party_war_power(n) <= mul(party_power(n, target), ratio_):
+        n.reasons.append("the kingdom's fleet is not strong enough for the war urged on it")
+        return
+    rng = Rng(w.seed, w.tide, "npc-council", n.pid)
+    if not rng.chance(fp(0.4) + n.traits.get("aggression", 500) // 2):
+        return
+    n.memory.pop("war_urged", None)
+    n.submit(
+        {"type": "declare_war", "target": target},
+        f"declare war on {party_name(w, target)}, as {w.players[int(urged['by'])].name} urged",
+    )
 
 
 def _war_candidates(n: Npc) -> list[int]:
@@ -334,6 +397,7 @@ def plan_military(n: Npc) -> None:
                     "merchants avoid fights in wartime",
                 )
 
+    _council_of_war(n, enemies, acts)
     if not warlike:
         return
     ships = warships(n)
@@ -377,8 +441,9 @@ def plan_military(n: Npc) -> None:
 
     # Declare war on a weaker neighbour (or, for corsairs, a rich one).
     min_vigor = fp(0.5) if n.archetype == "warlord" else fp(0.3)
-    if not enemies and ships and n.vigor >= min_vigor and w.tide >= 20:
-        own = war_power(n)
+    wcfg = b.npc["war"]
+    if not enemies and ships and n.vigor >= min_vigor and w.tide >= int(wcfg["earliest_tide"]):
+        own = party_war_power(n) if acts else war_power(n)
         best = None
         for pid, p in sorted(w.players.items()):
             if pid == n.pid or p.state != "active" or is_protected(w, pid) or not p.home_island:
@@ -386,8 +451,11 @@ def plan_military(n: Npc) -> None:
             their_party = party_of(w, pid)
             if their_party == mine or allied(w, their_party, mine, w.tide):
                 continue
-            if has_nap(w, their_party, mine, w.tide) and aggression < fp(0.8):
-                continue  # honour pacts unless very aggressive
+            if in_truce(n, their_party, mine):
+                continue
+            bold = aggression >= fp(wcfg["break_pact_aggression"])
+            if has_nap(w, their_party, mine, w.tide) and not bold:
+                continue  # honour pacts unless aggressive enough to eat the infamy
             ph = w.islands.get(p.home_island)
             if ph is None or ph.owner != pid or distance(ph.hex, home.hex) > 14:
                 continue
@@ -402,15 +470,26 @@ def plan_military(n: Npc) -> None:
 
                 theirs = target_power(n, pid)
                 score = -theirs
-                ok = mul(theirs, fp(1.1)) < own
+                ok = mul(theirs, fp(wcfg["power_ratio"])) < own
             if ok and (best is None or (score, -pid) > best[0]):
                 best = ((score, -pid), pid)
-        if best is not None and rng.chance(mul(aggression, fp(0.3))):
+        if best is not None and rng.chance(mul(aggression, fp(wcfg["declare_chance"]))):
             war = {"type": "declare_war", "target": party_of(w, best[1])}
+            fac = faction_of(w, n.pid)
             if acts:
                 n.submit(war, f"declare war on {party_name(w, party_of(w, best[1]))}")
+            elif fac is not None and fac.type == "kingdom" and fac.leader in w.players:
+                # A warlike vassal urges the Monarch (who decides: _council_of_war).
+                monarch = w.players[fac.leader]
+                if monarch.npc is not None:
+                    monarch.npc.setdefault("memory", {})["war_urged"] = {
+                        "party": party_of(w, best[1]),
+                        "tide": w.tide,
+                        "by": n.pid,
+                    }
+                tname = party_name(w, party_of(w, best[1]))
+                n.reasons.append(f"urge the Monarch to war on {tname}")
             else:
-                fac = faction_of(w, n.pid)
                 if (
                     fac is not None
                     and fac.type == "commonwealth"

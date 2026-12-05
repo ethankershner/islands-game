@@ -52,7 +52,15 @@ def settle_home(
     if player.kind != "npc":
         player.protected_until = world.tide + int(balance.combat["protection"]["new_player_tides"])
 
-    for cls in start["ships"] if ships else []:
+    classes = list(start["ships"])
+    marines = 0
+    if player.kind == "npc" and player.npc:
+        # Warlike NPC captains start armed (npc.yaml war.start_ships).
+        war = balance.npc.get("war", {})
+        arch = str(player.npc.get("archetype", ""))
+        classes = list(war.get("start_ships", {}).get(arch, classes))
+        marines = int(war.get("start_marines", {}).get(arch, 0))
+    for cls in classes if ships else []:
         sdef = balance.ships[str(cls)]
         ship = Ship(
             world.new_id(),
@@ -71,6 +79,9 @@ def settle_home(
             docked_island=island.id,
         )
         fleet.ships[ship.id] = ship
+        if marines and sdef.marines:
+            fleet.marines = min(marines, sdef.marines)
+            marines -= fleet.marines
         world.fleets[fleet.id] = fleet
 
 

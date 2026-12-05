@@ -3,6 +3,24 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: wars in the first month
+
+Players shouldn't wait more than a month for a war. Before: the first NPC war came near Tide
+250 (seed 77), Tide 51 (seed 5). Now, 30 NPCs and no humans, first war at Tide 23 (seed 5),
+19 (42), 18 (77), 21 (1234) and 18 (9), with sea battles by Tide 40 on two of them.
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `war.earliest_tide` (`npc.yaml`) | (none) | 15 | Just after new-player protection (14) |
+| `war.power_ratio` | 1.0 (hard-coded) | 0.9, and a Monarch counts the kingdom's fleets | At 1.1 only one warlord could ever declare (seed 77) |
+| `war.declare_chance` | (none) | 0.3 × aggression per Tide | |
+| `war.start_ships` / `start_marines` | a sloop | brigantine + merchantman, 20 marines (Warlords, Corsairs) | Warships waited on cannon and canvas for 200 Tides |
+| Council of war (`npc/military.py`) | (none) | a warlike vassal urges the Monarch, who may declare | Kingdoms are most of the map and only Monarchs act for them |
+| `war.break_pact_aggression` | 0.8 | 0.6 | Nearly every neighbour had a pact (seed 5) |
+| Commonwealth war votes (`npc/politics.py`) | non-warlike members vote no | they abstain unless they like the target (no), are doves below `easy_war_aggression` 0.3 (no), or it's a sure win at `easy_war_odds` 1.5 (yes) | Every war proposal failed 6 votes to 9 (seed 5) |
+| `war.truce_tides` | (none) | 30 | A Commonwealth redeclared within 3-5 Tides of every peace, 5 times (seed 5) |
+| `colonize.war_front` | any war stops colonizing | only an enemy island within 12 hexes | A Commonwealth's war froze half the map's expansion: 1 colony in 220 Tides (seed 5) |
+
 ## 2026-12-05: bigger ships and blockades
 
 Blockades were a flag that closed the Exchange and dented happiness. Now they're sieges:

@@ -17,7 +17,8 @@ An NPC that wants to expand, while Vigor allows (no new colonies below 0.5):
 4. **Sails and colonizes.** One colony at a time, then a cooldown.
 
 How far each archetype expands is in ``npc.yaml`` ``colonize`` (Builders most, Corsairs
-least); greedy captains want one island more. Nobody colonizes while at war.
+least); greedy captains want one island more. Nobody colonizes with a war on their doorstep
+(an enemy island within ``war_front`` hexes of home); a distant war doesn't stop it.
 """
 
 from __future__ import annotations
@@ -56,9 +57,19 @@ def ambition(n: Npc) -> int:
     return want
 
 
+def war_nearby(n: Npc) -> bool:
+    """An enemy island within the colonize ``war_front`` of home. (A war across the map,
+    declared by one's Commonwealth, stopped every member expanding: seed 5.)"""
+    w = n.world
+    reach = int(_cfg(n).get("war_front", 12))
+    return any(
+        distance(i.hex, n.home.hex) <= reach for e in enemies_of(w, n.pid) for i in w.islands_of(e)
+    )
+
+
 def wants_to_expand(n: Npc) -> bool:
     w = n.world
-    if enemies_of(w, n.pid):
+    if war_nearby(n):
         return False
     held = w.islands_of(n.pid)
     if len(held) >= ambition(n):
@@ -174,7 +185,7 @@ def plan_colonization(n: Npc) -> None:
     # Colonists already aboard: carry on unless war broke out (boarding them shrinks
     # the home below the planning threshold, which must not strand the ship).
     committed = barque is not None and barque.colonists > 0 and "target" in mem
-    if committed and enemies_of(w, n.pid):
+    if committed and war_nearby(n):
         committed = False
     if not committed and not wants_to_expand(n):
         mem.clear()

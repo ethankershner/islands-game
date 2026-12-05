@@ -59,23 +59,35 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
 - **Corsairs:** pick a rich captain within 14 hexes (Vigor ≥ 0.3), hunt their shipping
   near their Free Port, and raid their islands when carrying marines. Until the Brotherhood
   faction exists (M4), they wage ordinary wars.
-- **Expansion (`npc/colonize.py`):** while Vigor is 0.5 or more and at peace, an NPC whose
+- **Expansion (`npc/colonize.py`):** while Vigor is 0.5 or more and no enemy island lies within
+  12 hexes of home (a distant war doesn't stop it), an NPC whose
   home is Hall L2 or nearly full plans a colony: it builds a Shipyard (a full island at
   its top Hall level demolishes a peacetime leftover to make room), picks the best open
   island within 10 hexes (size, deposits, land and fishing, minus distance and rival
   flags), builds a Settler's Barque, embarks 40 colonists, loads the Founding Kit (buying
   what it lacks), and sails. One colony at a time; Builders want up to 5 islands,
   Warlords 2 and Corsairs 1 (they take islands by force instead), +1 if greedy. Colonies then build for themselves from their own stores.
-- **Known limitation:** in NPC-only worlds, war comes late. In a 450-Tide watched simulation
-  (seed 77) the first war came around Tide 250, then 15 wars and 11 blockades followed, but
-  still no NPC took an island. Navies stay small: warships wait on cannon and canvas, which
-  NPCs buy rather than make, and expansion competes for the same gold.
+- **When wars start (`npc.yaml` `war`).** Players shouldn't wait more than a month for a war,
+  so NPC wars start in the first month (Tide 15 at the earliest; across five 30-NPC seeds the
+  first war came between Tides 18 and 23):
+  - Warlords and Corsairs start with a brigantine, a merchantman and 20 marines.
+  - They declare on a target when their side's war fleet beats the target's estimate × 0.9.
+  - At aggression 0.6 or more they break a non-aggression pact to do it, and take the infamy.
+  - A warlike vassal of a Kingdom urges the Monarch, who decides (the council of war).
+  - After a peace, no NPC redeclares on the same side for 30 Tides (a truce).
+  - Commonwealth votes on war (see NPC politics below).
+- **Known limitation:** NPCs still rarely take an island. Navies stay small: warships wait on
+  cannon and canvas, which NPCs buy rather than make.
 
 ### NPC politics (M4)
 
 - **NPC factions at world creation:** about 1 per 8 NPCs, grouped by neighbourhood. Kingdoms alternate with Commonwealths (a Commonwealth needs 3 or more members). About 25% of NPCs stay independent.
 - **Monarchs** set taxes (15–25%), invite nearby independents (humans first), and declare wars and make peace for the Kingdom.
-- **Commonwealth NPCs** propose taxes, peace and accepting treaties, and vote by personality: aggressive captains vote for war.
+- **Commonwealth NPCs** propose taxes, peace, wars and accepting treaties, and vote by personality.
+  On a war: Warlords, Corsairs and anyone with aggression above 0.6 vote yes. A member who likes
+  the target votes no, as does a true dove (aggression below 0.3). The rest vote yes for a sure
+  win (the Commonwealth's war fleet 1.5× the target's estimate) and otherwise **abstain**, leaving
+  it to the hawks. Before abstaining existed, every war proposal failed 6 votes to 9 (seed 5).
 - **Opinion** falls when someone declares war on the NPC or breaks a treaty with it. It rises while treaties hold, and drifts back toward 0.
 - **Diplomats** (1 in 11 NPCs) often offer non-aggression pacts and alliances to neighbours they like. Others occasionally do.
 - **Treaty offers** are answered by Opinion and archetype.

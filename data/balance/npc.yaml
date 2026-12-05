@@ -30,10 +30,25 @@ vigor:
   floor: 0.15
   no_colonies_below: 0.5
 
+war:                             # NPC war-making (npc/military.py)
+  earliest_tide: 15              # no NPC declares war before this Tide (new-player protection is 14)
+  power_ratio: 0.9               # declare if own (a Monarch: the kingdom's) war fleet > target estimate x this; 1.1 left only one warlord able to (seed 77)
+  declare_chance: 0.3            # per Tide, x aggression, once a target qualifies
+  truce_tides: 30                # no NPC redeclares on a party it made peace with this recently
+  break_pact_aggression: 0.6     # this aggressive, a warlike NPC breaks a non-aggression pact (and takes the infamy)
+  easy_war_aggression: 0.3       # a peaceful Commonwealth member below this votes against any war; above it abstains
+  dove_friendly_opinion: 10      # ... and votes against a war on a party it likes more than this
+  easy_war_odds: 1.5             # ... when the Commonwealth's war fleet beats the target's estimate by this much
+  # Warlike captains start with a warship and marines instead of a scout sloop, so border
+  # wars can start in the first month (wars came only after Tide 250 without, seed 77).
+  start_ships: {warlord: [brigantine, merchantman], corsair: [brigantine, merchantman]}
+  start_marines: {warlord: 20, corsair: 20}
+
 colonize:                        # NPC expansion (npc/colonize.py)
   max_islands: {builder: 5, warlord: 2, trader: 3, diplomat: 3, schemer: 3, corsair: 1}   # warlords take islands by force instead
   start_chance: {builder: 0.25, warlord: 0.15, trader: 0.12, diplomat: 0.10, schemer: 0.10, corsair: 0.05}
   range: 10                      # hexes from home
+  war_front: 12                  # no colonies while an enemy island is this close to home (a distant war does not stop it)
   distance_penalty: 2            # target score per hex away
   rival_penalty: 8               # per rival island within 4 hexes
   cooldown_tides: 8              # after sending a colony ship, or finding no target
