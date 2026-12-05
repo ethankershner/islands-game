@@ -9,7 +9,7 @@ free_ports:
   captains_per_port: 8     # ...and at least 1 per 8 captains (incl. open spawns); playtest run-001
   name_prefix: "Free Port of"
 
-size_shares: {islet: 0.30, small: 0.35, medium: 0.25, large: 0.10}
+size_shares: {islet: 0.28, small: 0.33, medium: 0.24, large: 0.10, huge: 0.05}
 terrain_shares: {flat: 0.50, hilly: 0.35, cliffs: 0.15}
 harbor_shares: {poor: 0.25, fair: 0.50, good: 0.25}
 
@@ -18,6 +18,7 @@ deposit_count:
   small: [1, 2]
   medium: [2, 3]
   large: [2, 3]
+  huge: [3, 4]
 
 deposit_weights: {timber: 20, stone: 18, ore: 12, fiber: 14, resin: 12, spice: 5}
 ore_hilly_weight_bonus: 12

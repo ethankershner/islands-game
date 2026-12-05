@@ -17,7 +17,7 @@ import {
   describeOrder,
   units,
 } from "./api";
-import { title } from "./art";
+import { title } from "./pixel";
 import { BuildingIcon } from "./buildings";
 import type { Hex } from "./hex";
 import type { PlotSel } from "./IslandScene";

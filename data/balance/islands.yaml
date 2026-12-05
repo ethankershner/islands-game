@@ -4,6 +4,7 @@ sizes:
   small:  {slots: 6,  base_housing: 30, occupation_threshold: 25}
   medium: {slots: 9,  base_housing: 40, occupation_threshold: 40}
   large:  {slots: 12, base_housing: 50, occupation_threshold: 60}
+  huge:   {slots: 15, base_housing: 60, occupation_threshold: 80}
 
 terrain_defense:
   flat: 0

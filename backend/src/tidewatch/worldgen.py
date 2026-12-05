@@ -105,7 +105,7 @@ def _ensure_all_resources(world: World, seed: int, cfg: dict[str, Any]) -> None:
         hosts = [
             i
             for _, i in sorted(world.islands.items())
-            if i.size in ("medium", "large")
+            if i.size in ("medium", "large", "huge")
             and not i.spawn
             and not (res in ship_set and _ship_count(i, ship_set) >= max_ship)
         ]
@@ -150,7 +150,7 @@ def _choose_spawns(
     spawn_cfg = cfg["spawn"]
     rng = Rng(seed, "worldgen", "spawns")
     max_port_dist = int(spawn_cfg["max_free_port_distance"])
-    order = {"islet": 0, "small": 1, "medium": 2, "large": 3}
+    order = {"islet": 0, "small": 1, "medium": 2, "large": 3, "huge": 4}
     target_size = str(spawn_cfg["size"])
 
     def near_port(i: Island) -> bool:

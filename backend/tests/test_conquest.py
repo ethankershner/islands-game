@@ -143,7 +143,8 @@ def test_colonization_founds_a_colony_after_five_tides(balance: Balance) -> None
         if target.settled:
             break
     assert target.settled and target.owner == a
-    assert target.pop == 40 and target.hall_level == 1
+    # 40 colonists land; the same Tide's population phase may move that by a little.
+    assert 37 <= target.pop <= 41 and target.hall_level == 1
     assert any(b.type == "harbor" for b in target.buildings.values())
     assert w.players[a].bank_gold < bank  # charter fee paid
 

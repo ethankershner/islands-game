@@ -6,6 +6,12 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": ["--project", "backend", "run", "tidewatch", "--world", "worlds/client-dev", "serve", "--dev", "--port", "8000"],
       "port": 8000
+    },
+    {
+      "name": "tidewatch-fresh",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["--project", "backend", "run", "tidewatch", "--world", "worlds/pixel-dev", "serve", "--dev", "--port", "8001"],
+      "port": 8001
     }
   ]
 }

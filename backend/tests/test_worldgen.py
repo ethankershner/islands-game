@@ -56,3 +56,12 @@ def test_starting_package(world: World, balance: Balance) -> None:
         assert home.pop == 40
         assert home.treasury == fp(500)
         assert len(world.fleets_of(pid)) == 2
+
+
+def test_every_size_appears_including_huge(world: World, balance: Balance) -> None:
+    from tidewatch.rules.buildings import slots_total
+
+    sizes = {i.size for i in world.islands.values()}
+    assert sizes == {"islet", "small", "medium", "large", "huge"}
+    huge = next(i for i in world.islands.values() if i.size == "huge")
+    assert slots_total(huge, balance) == 15 and len(huge.deposits) >= 3

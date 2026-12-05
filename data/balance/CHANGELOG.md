@@ -3,6 +3,14 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: huge islands
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `huge` size (`islands.yaml`) | (new) | 15 slots, base housing 60, occupation threshold 80 | Design feedback on the redesigned client: islands looked too uniform. A rare fifth size gives the archipelago real giants worth fighting over. |
+| `size_shares` (`worldgen.yaml`) | islet .30, small .35, medium .25, large .10 | islet .28, small .33, medium .24, large .10, huge .05 | Same |
+| `deposit_count.huge` (`worldgen.yaml`) | (new) | 3-4 | Same. Free Ports stay on medium or large islands; spawns never land on huge ones. |
+
 ## 2026-12-05: charted waters (client redesign)
 
 | Change | Was | Now | Why (run) |
