@@ -26,7 +26,7 @@ from tidewatch.balance import Balance, load_balance
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
 from tidewatch.model import World
-from tidewatch.rules import charting, intel
+from tidewatch.rules import charting, intel, profiles
 from tidewatch.rules import orders as ords
 
 
@@ -36,6 +36,10 @@ class OrderIn(BaseModel):
 
 class MessageIn(BaseModel):
     to: int
+    text: str
+
+
+class BioIn(BaseModel):
     text: str
 
 
@@ -92,6 +96,41 @@ def _does(d: Any) -> str:
         "watchtower": "Sees fleets farther out (intel).",
         "fort": "Coastal guns against raiders.",
     }.get(d.name, f"A {d.category} building.")
+
+
+def _good_row(w: World, b: Balance, isl: Any, res: str, player: int | None) -> dict[str, Any]:
+    """One good's prices at one Exchange (public), plus what the player holds there."""
+    from tidewatch.rules.market import company_prices, sellable_at
+
+    orders = [o for o in w.market_orders.values() if o.port == isl.id and o.resource == res]
+    bids = sorted((o.price for o in orders if o.side == "buy"), reverse=True)
+    asks = sorted(o.price for o in orders if o.side == "sell")
+    row: dict[str, Any] = {
+        "resource": res,
+        "base": fmt(b.base_value[res]),
+        "best_bid": fmt(bids[0], 2) if bids else None,
+        "best_ask": fmt(asks[0], 2) if asks else None,
+    }
+    if isl.npc_type == "free_port":
+        c_buy, c_sell = company_prices(w, b, isl.id, res)
+        row["company_buys"], row["company_sells"] = fmt(c_buy, 2), fmt(c_sell, 2)
+    last = w.last_price.get(f"{isl.id}:{res}")
+    row["last"] = fmt(last[0], 2) if last else None
+    if player is not None:
+        row["you_have"] = fmt(sellable_at(w, isl, player, res))
+    return row
+
+
+def _relation(w: World, me: int, other: int) -> str:
+    from tidewatch.rules.diplomacy import enemies_of, party_of
+
+    if other == me:
+        return "you"
+    if party_of(w, other) == party_of(w, me):
+        return "ally"
+    if other in enemies_of(w, me):
+        return "war"
+    return "neutral"
 
 
 def _player(world: World, pid: int) -> None:
@@ -171,14 +210,38 @@ def create_app(
         With ?player=, only the waters that captain has charted, plus the charted hexes,
         so the client can leave the rest of the world blank.
         """
+        from tidewatch.rules.diplomacy import party_name, party_of
+
         w = game.load()
         known: set[tuple[int, int]] | None = None
         if player is not None:
             _player(w, player)
             known = charting.charted(w, game.balance, player)
+        shown = [i for _, i in sorted(w.islands.items()) if known is None or i.hex in known]
+        # The powers whose flags fly on the charted islands (the political chart).
+        parties: dict[int, dict[str, Any]] = {}
+        for i in shown:
+            if i.owner is None or i.npc_type == "free_port" or i.owner not in w.players:
+                continue
+            pa = party_of(w, i.owner)
+            entry = parties.setdefault(
+                pa,
+                {
+                    "id": pa,
+                    "name": party_name(w, pa),
+                    "faction": pa in w.factions,
+                    "relation": _relation(w, player, i.owner) if player is not None else "neutral",
+                    "captains": [],
+                    "islands": 0,
+                },
+            )
+            entry["islands"] += 1
+            if i.owner not in entry["captains"]:
+                entry["captains"].append(i.owner)
         return {
             "radius": w.radius,
             "charted": None if known is None else [list(h) for h in sorted(known)],
+            "parties": sorted(parties.values(), key=lambda e: (-e["islands"], e["id"])),
             "islands": [
                 {
                     "id": i.id,
@@ -188,11 +251,14 @@ def create_app(
                     "terrain": i.terrain,
                     "owner": i.owner,
                     "owner_name": w.players[i.owner].name if i.owner in w.players else None,
+                    "party": party_of(w, i.owner)
+                    if i.owner in w.players and i.npc_type != "free_port"
+                    else None,
                     "free_port": i.npc_type == "free_port",
                     "settled": i.settled,
+                    "hall_level": i.hall_level,
                 }
-                for _, i in sorted(w.islands.items())
-                if known is None or i.hex in known
+                for i in shown
             ],
         }
 
@@ -321,32 +387,13 @@ def create_app(
 
     @app.get("/api/ports/{port}/market")
     def market(port: int, player: int | None = None) -> dict[str, Any]:
-        from tidewatch.rules.market import company_prices, sellable_at
         from tidewatch.rules.movement import is_trading_port
 
         w, b = game.load(), game.balance
         isl = w.islands.get(port)
         if isl is None or not is_trading_port(isl):
             raise HTTPException(404, "no Exchange there")
-        rows = []
-        for res in b.resources:
-            orders = [o for o in w.market_orders.values() if o.port == port and o.resource == res]
-            bids = sorted((o.price for o in orders if o.side == "buy"), reverse=True)
-            asks = sorted(o.price for o in orders if o.side == "sell")
-            row: dict[str, Any] = {
-                "resource": res,
-                "base": fmt(b.base_value[res]),
-                "best_bid": fmt(bids[0], 2) if bids else None,
-                "best_ask": fmt(asks[0], 2) if asks else None,
-            }
-            if isl.npc_type == "free_port":
-                c_buy, c_sell = company_prices(w, b, port, res)
-                row["company_buys"], row["company_sells"] = fmt(c_buy, 2), fmt(c_sell, 2)
-            last = w.last_price.get(f"{port}:{res}")
-            row["last"] = fmt(last[0], 2) if last else None
-            if player is not None:
-                row["you_have"] = fmt(sellable_at(w, isl, player, res))
-            rows.append(row)
+        rows = [_good_row(w, b, isl, res, player) for res in b.resources]
         out: dict[str, Any] = {
             "port": port,
             "name": isl.name,
@@ -371,6 +418,76 @@ def create_app(
                 f.id for f in w.fleets_of(player) if f.docked_island == port and f.ships
             ]
         return out
+
+    @app.get("/api/captains/{cid}")
+    def captain(cid: int, player: int | None = None) -> dict[str, Any]:
+        """A captain's public profile: holdings, faction, wars, achievements and bio."""
+        w = game.load()
+        if cid not in w.players or w.players[cid].state == "departed":
+            raise HTTPException(404, f"no captain {cid}")
+        known = None
+        if player is not None:
+            _player(w, player)
+            known = charting.charted(w, game.balance, player)
+        out = profiles.profile(w, cid, viewer=player, charted=known)
+        if player is not None:
+            out["relation"] = _relation(w, player, cid)
+        return out
+
+    @app.put("/api/players/{pid}/bio")
+    def bio(pid: int, body: BioIn) -> dict[str, Any]:
+        with game.lock:
+            w = game.load()
+            _player(w, pid)
+            text = profiles.set_bio(w, pid, body.text)
+            game.save(w)
+            return {"bio": text}
+
+    @app.get("/api/players/{pid}/sight")
+    def sight(pid: int) -> dict[str, Any]:
+        """Where this captain is watching now: each lookout's place and range (the intel
+        chart). Charted waters outside these rings may hide fleets."""
+        w = game.load()
+        _player(w, pid)
+        lookouts = []
+        for o in intel.observers(w, game.balance):
+            if o.owner != pid:
+                continue
+            kind, oid = o.key[0], int(o.key[1:])
+            if kind == "f":
+                name, what = w.fleets[oid].name, "fleet"
+            else:
+                isl = w.islands[oid]
+                towers = [b.level for b in isl.buildings.values() if b.type == "watchtower"]
+                name = isl.name
+                what = f"watchtower {max(towers)}" if towers else "island"
+            lookouts.append({"hex": list(o.hex), "range": o.range, "kind": what, "name": name})
+        return {"tide": w.tide, "lookouts": lookouts}
+
+    @app.get("/api/players/{pid}/prices")
+    def prices(pid: int, resource: str) -> dict[str, Any]:
+        """One good's prices at every Exchange the captain knows of (the trade chart)."""
+        w, b = game.load(), game.balance
+        _player(w, pid)
+        if resource not in b.resources:
+            raise HTTPException(404, f"no good {resource}")
+        known = charting.charted(w, b, pid)
+        rows = []
+        for p in _ports(w, pid):
+            isl = w.islands[p["id"]]
+            if isl.hex not in known:
+                continue
+            rows.append(
+                {
+                    "port": p["id"],
+                    "name": p["name"],
+                    "kind": p["kind"],
+                    "hex": p["hex"],
+                    "distance": p["distance"],
+                    **_good_row(w, b, isl, resource, pid),
+                }
+            )
+        return {"resource": resource, "ports": rows}
 
     if dev_mode:
 

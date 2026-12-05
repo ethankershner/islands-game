@@ -89,10 +89,10 @@ select { min-width: 0; flex: 1; }
   background: var(--parchment);
   border-left: 3px double var(--ink);
 }
-.tabs { display: flex; overflow-x: auto; border-bottom: 2px solid var(--ink); background: var(--parchment-lo); }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--parchment-lo); }
 .tab {
-  flex: 1; border: 0; border-right: 2px solid var(--ink); box-shadow: none;
-  background: transparent; padding: 2px 6px; white-space: nowrap; font-size: 22px; min-height: 36px;
+  flex: 1 0 auto; border: 0; border-right: 2px solid var(--ink); border-bottom: 1px solid var(--ink-soft); box-shadow: none;
+  background: transparent; padding: 2px 6px; white-space: nowrap; font-size: 20px; min-height: 32px;
 }
 .tab:last-child { border-right: 0; }
 .tab.active { background: var(--ink); color: var(--parchment); }
@@ -106,6 +106,48 @@ select { min-width: 0; flex: 1; }
 .zoomer { bottom: 10px; left: 8px; }
 .switcher button, .zoomer button { white-space: nowrap; font-size: 20px; min-height: 32px; padding: 0 8px; }
 .switcher button.on { background: var(--ink); color: var(--parchment); }
+
+/* --- chart views --- */
+.layers { position: absolute; top: 8px; right: 8px; display: flex; z-index: 1; box-shadow: 3px 3px 0 var(--ink); }
+.layers button { box-shadow: none; border-right-width: 0; font-size: 20px; min-height: 32px; padding: 0 8px; }
+.layers button:last-child { border-right-width: 2px; }
+.layers button.on { background: var(--ink); color: var(--parchment); }
+.legend {
+  position: absolute; right: 8px; bottom: 10px; z-index: 1; max-width: 46%;
+  background: var(--parchment-hi); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+  padding: 2px 8px; font-size: 18px; line-height: 1.2;
+}
+.swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink); vertical-align: -1px; }
+.swatch-clear { background: var(--sea); }
+.swatch-fog { background: repeating-linear-gradient(45deg, var(--ink-soft) 0 2px, var(--sea) 2px 5px); }
+.swatch-edge { border: 0; border-top: 2px dashed var(--red); height: 0; vertical-align: 4px; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 16px; border: 1px solid var(--ink-soft); color: var(--muted); }
+.tag-war { border-color: var(--red); color: var(--parchment); background: var(--red); }
+.tag-ally { border-color: var(--ink); color: var(--ink); }
+.tag-you { border-color: var(--gold); color: var(--ink); background: #e9c873; }
+button.link {
+  display: inline; padding: 0; min-height: 0; border: 0; box-shadow: none; background: none;
+  text-decoration: underline dotted; color: var(--ink);
+}
+button.link:hover:not(:disabled) { background: none; color: var(--red); }
+.power b { font-weight: 400; font-size: 22px; }
+textarea {
+  width: 100%; font: inherit; color: var(--ink); background: #f6e8c4;
+  border: 2px solid var(--ink); border-radius: 0; padding: 4px 6px; resize: vertical;
+}
+.bio p { white-space: pre-wrap; }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.badge-card {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+  border: 2px solid var(--ink); background: var(--parchment-hi); padding: 4px; box-shadow: 3px 3px 0 var(--parchment-lo);
+}
+.badge-card.locked { border-style: dashed; border-color: var(--ink-soft); background: transparent; box-shadow: none; }
+.badge-title { font-size: 20px; line-height: 1; }
+.badge-text { font-size: 15px; line-height: 1; color: var(--muted); }
+canvas.badge-icon { image-rendering: pixelated; image-rendering: crisp-edges; background: #f6e8c4; border: 2px solid var(--ink); }
+canvas.badge-icon.dim { filter: grayscale(1); opacity: 0.35; border-style: dashed; }
+table.market tr.picked { background: var(--parchment-lo); }
+table.market td.best { text-decoration: underline; text-decoration-thickness: 2px; color: var(--ink); }
 
 /* --- island scene --- */
 .scene-wrap { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -190,5 +232,7 @@ table.market tr.clickable:hover { background: var(--parchment-lo); }
   .bar .logo { display: none; }
   .bar { gap: 8px; padding-left: 8px; padding-right: 8px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
-  .tab { font-size: 20px; padding: 2px 6px; }
+  .tab { font-size: 18px; padding: 2px 4px; }
+  .layers { top: auto; bottom: 10px; right: 8px; }
+  .legend { display: none; }
 }

@@ -4,7 +4,18 @@
 // from the fogged API; waters the captain hasn't charted stay parchment.
 
 import { useEffect, useRef } from "react";
-import type { MapIsland, Order, OwnFleet, Report } from "./api";
+import type { MapIsland, Order, OwnFleet, Party, Report } from "./api";
+import {
+  type Layer,
+  boundary,
+  fillHexes,
+  parseKey,
+  partyColor,
+  strokeSegments,
+  territory,
+  wash,
+  watched,
+} from "./chartLayers";
 import { type Raster, SIZE, buildRaster } from "./chartRaster";
 import { type Hex, corners, disk, fromPixel, key, toPixel } from "./hex";
 import { PX, drawSprite } from "./pixel";
@@ -30,6 +41,14 @@ export interface MapProps {
   picking: boolean; // choosing a destination
   focus: Hex | null; // centre here when it changes
   onSelect: (h: Hex) => void;
+  /** Which view of the chart: plain, political, intel or trade. */
+  layer: Layer;
+  parties: Party[];
+  /** Your lookouts now (intel view). */
+  lookouts: { hex: Hex; range: number }[];
+  /** Trading ports, and (trade view) a price line for each, for the chosen good. */
+  ports: number[];
+  prices: Map<number, string>;
 }
 
 interface Camera {
@@ -52,6 +71,8 @@ export function MapView(props: MapProps) {
   latest.current = props;
   const draw = useRef<() => void>(() => {});
   const raster = useRef<{ sig: string; r: Raster } | null>(null);
+  const terr = useRef<{ sig: string; byParty: Map<number, Hex[]>; segs: Map<number, [number, number, number, number][]> } | null>(null);
+  const sight = useRef<{ sig: string; fog: Hex[]; edge: [number, number, number, number][] } | null>(null);
 
   // Centre on the focus hex when it changes.
   const focusKey = props.focus ? key(props.focus) : "";
@@ -118,6 +139,50 @@ export function MapView(props: MapProps) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(R.canvas, R.ox, R.oy);
 
+      // Political view: each power's territorial waters, washed in its colour and bordered.
+      if (p.layer === "political") {
+        if (!terr.current || terr.current.sig !== sig) {
+          const t = territory(p.islands, p.radius, p.charted);
+          const byParty = new Map<number, Hex[]>();
+          for (const [k, party] of t) byParty.set(party, [...(byParty.get(party) ?? []), parseKey(k)]);
+          const segs = new Map<number, [number, number, number, number][]>();
+          for (const [party, hexes] of byParty) segs.set(party, boundary(hexes, (_a, b) => t.get(key(b)) === party, SIZE));
+          terr.current = { sig, byParty, segs };
+        }
+        for (const [party, hexes] of terr.current.byParty) {
+          const info = p.parties.find((x) => x.id === party);
+          const col = partyColor(info, party);
+          fillHexes(ctx, hexes, SIZE, wash(ctx, col, 0.25));
+          strokeSegments(ctx, terr.current.segs.get(party) ?? [], col, 2);
+          if (info?.relation === "war") strokeSegments(ctx, terr.current.segs.get(party) ?? [], PX.enemy, 1, [3, 3]);
+        }
+      }
+
+      // Intel view: charted waters no lookout of yours watches now are fogged; the edge of
+      // what you watch is a dashed red line.
+      if (p.layer === "intel") {
+        const ssig = `${sig}|${p.lookouts.map((l) => `${l.hex}:${l.range}`).join(";")}`;
+        if (!sight.current || sight.current.sig !== ssig) {
+          const seen = watched(p.lookouts);
+          const all = p.charted ?? [...disk(p.radius)];
+          const fog = all.filter((h) => !seen.has(key(h)));
+          const inside = [...seen].map(parseKey).filter((h) => Math.abs(h[0]) <= p.radius + 8);
+          const edge = boundary(inside, (_a, b) => seen.has(key(b)), SIZE);
+          sight.current = { sig: ssig, fog, edge };
+        }
+        fillHexes(ctx, sight.current.fog, SIZE, wash(ctx, PX.ink, 0.35));
+        strokeSegments(ctx, sight.current.edge, PX.enemy, 1.5, [4, 3]);
+      }
+
+      // Trade view: a gold coin over every Exchange.
+      if (p.layer === "trade") {
+        for (const isl of p.islands) {
+          if (!p.ports.includes(isl.id)) continue;
+          const pl = R.places.get(isl.id);
+          if (pl) drawSprite(ctx, "coin", pl.x + pl.ex * pl.s * 0.6, pl.y - pl.ey * pl.s * 0.6);
+        }
+      }
+
       const pad = SIZE * 2;
       const minX = cx - w / 2 / zoom - pad;
       const maxX = cx + w / 2 / zoom + pad;
@@ -165,7 +230,8 @@ export function MapView(props: MapProps) {
         const [px, py] = toPixel([r.q, r.r], SIZE);
         if (!inView(px, py)) continue;
         const age = Math.max(0, p.tide - r.tide);
-        ctx.globalAlpha = Math.max(0.35, 1 - age * 0.25);
+        ctx.globalAlpha = p.layer === "intel" ? 1 : Math.max(0.35, 1 - age * 0.25);
+        if (p.layer === "intel") labels.push([age === 0 ? "now" : `${age}T ago`, px, py + 11, age === 0 ? PX.enemy : PX.inkSoft]);
         if (r.fidelity === "glimpse") {
           drawSprite(ctx, "cloud", px, py + 3);
           labels.push(["?", px, py - 1, PX.ink]);
@@ -224,15 +290,31 @@ export function MapView(props: MapProps) {
       const rank = (i: MapIsland) => (i.owner === p.me ? 0 : i.free_port ? 1 : 2);
       const drawn: [number, number, number, number][] = [];
       for (const isl of [...p.islands].sort((a, b) => rank(a) - rank(b))) {
-        const show = isl.free_port || isl.owner === p.me || (zoom >= 2 && isl.settled) || zoom >= 4;
-        if (!show) continue;
+        let text = isl.name;
+        let sub: string | undefined;
+        let swatch: string | undefined;
+        if (p.layer === "political") {
+          if (isl.party === null && !isl.free_port) continue;
+          if (isl.party !== null) {
+            const info = p.parties.find((x) => x.id === isl.party);
+            swatch = partyColor(info, isl.party);
+            text = info?.name ?? isl.owner_name ?? isl.name;
+            if (zoom >= 3) sub = isl.name;
+          }
+        } else if (p.layer === "trade") {
+          if (!p.ports.includes(isl.id)) continue;
+          sub = p.prices.get(isl.id);
+        } else {
+          const show = isl.free_port || isl.owner === p.me || (zoom >= 2 && isl.settled) || zoom >= 4;
+          if (!show) continue;
+        }
         const pl = R.places.get(isl.id);
         if (!pl || !inView(pl.x, pl.y)) continue;
         const [sx, sy] = toScreen(pl.x, pl.y + pl.ey * pl.s + 3);
-        const box = slipBox(ctx, isl.name, sx, sy + 9);
+        const box = slipBox(ctx, text, sx, sy + 9, sub, !!swatch);
         if (drawn.some(([l, t, r, b]) => box[0] < r + 4 && box[2] > l - 4 && box[1] < b + 2 && box[3] > t - 2)) continue;
         drawn.push(box);
-        slip(ctx, isl.name, sx, sy + 9);
+        slip(ctx, text, sx, sy + 9, sub, swatch);
       }
       ctx.font = FONT(18);
       for (const [t, x, y, c] of labels) {
@@ -385,24 +467,53 @@ function brackets(ctx: CanvasRenderingContext2D, x: number, y: number, hw: numbe
   }
 }
 
-function slipBox(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): [number, number, number, number] {
+function slipSize(ctx: CanvasRenderingContext2D, text: string, sub?: string, swatch = false): [number, number] {
   ctx.font = FONT(18);
-  const w = Math.ceil(ctx.measureText(text).width) + 10;
-  return [x - w / 2, y - 8, x + w / 2, y + 8];
+  let w = Math.ceil(ctx.measureText(text).width) + 10 + (swatch ? 12 : 0);
+  if (sub) {
+    ctx.font = FONT(16);
+    w = Math.max(w, Math.ceil(ctx.measureText(sub).width) + 10);
+  }
+  return [w, sub ? 30 : 16];
 }
 
-/** A parchment name slip with an ink border, in screen pixels. */
-function slip(ctx: CanvasRenderingContext2D, text: string, x: number, y: number) {
-  ctx.font = FONT(18);
-  const w = Math.ceil(ctx.measureText(text).width) + 10;
-  const h = 16;
+function slipBox(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  sub?: string,
+  swatch = false,
+): [number, number, number, number] {
+  const [w, h] = slipSize(ctx, text, sub, swatch);
+  return [x - w / 2, y - 8, x + w / 2, y - 8 + h];
+}
+
+/** A parchment name slip with an ink border, in screen pixels; optionally a colour swatch
+ *  before the name and a second, smaller line. */
+function slip(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, sub?: string, swatch?: string) {
+  const [w, h] = slipSize(ctx, text, sub, !!swatch);
   const l = Math.round(x - w / 2);
-  const t = Math.round(y - h / 2);
+  const t = Math.round(y - 8);
   ctx.fillStyle = PX.ink;
   ctx.fillRect(l - 1, t - 1, w + 2, h + 2);
   ctx.fillStyle = PX.parchment;
   ctx.fillRect(l, t, w, h);
+  let tx = x;
+  if (swatch) {
+    ctx.fillStyle = PX.ink;
+    ctx.fillRect(l + 4, t + 3, 10, 10);
+    ctx.fillStyle = swatch;
+    ctx.fillRect(l + 5, t + 4, 8, 8);
+    tx += 6;
+  }
+  ctx.font = FONT(18);
   ctx.fillStyle = PX.ink;
-  ctx.fillText(text, x, y + 1);
+  ctx.fillText(text, tx, y + 1);
+  if (sub) {
+    ctx.font = FONT(16);
+    ctx.fillStyle = PX.inkSoft;
+    ctx.fillText(sub, x, y + 15);
+  }
 }
 

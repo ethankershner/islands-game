@@ -123,3 +123,38 @@ def test_build_projects_are_structured_for_the_island_scene(tmp_path: Path) -> N
     assert "sawmill" in built or (
         queued and queued[0]["kind"] == "build" and queued[0]["building_id"]
     )
+
+
+def test_political_map_lists_powers_with_relations(tmp_path: Path) -> None:
+    cl, a, _ = _client(tmp_path)
+    m = cl.get(f"/api/map?player={a}").json()
+    mine = [p for p in m["parties"] if p["relation"] == "you"]
+    assert len(mine) == 1 and a in mine[0]["captains"]
+    home = next(i for i in m["islands"] if i["owner"] == a)
+    assert home["party"] == mine[0]["id"] and "hall_level" in home
+    assert all(i["party"] is None for i in m["islands"] if i["free_port"])
+
+
+def test_profiles_are_public_and_bios_are_editable(tmp_path: Path) -> None:
+    cl, a, c = _client(tmp_path)
+    r = cl.put(f"/api/players/{a}/bio", json={"text": "  Salt and sails.\x07 " + "x" * 600})
+    assert r.status_code == 200 and r.json()["bio"].startswith("Salt and sails.")
+    assert len(r.json()["bio"]) == 400 and "\x07" not in r.json()["bio"]
+    p = cl.get(f"/api/captains/{a}?player={c}").json()
+    assert p["bio"].startswith("Salt") and p["you"] is False and p["relation"] == "neutral"
+    assert p["holdings"]["islands"] >= 1 and {x["id"] for x in p["achievements"]} >= {"settler"}
+    # Nothing private: no fleets, gold or stores.
+    assert not {"fleets", "bank_gold", "storage", "treasury"} & set(p)
+    assert cl.get(f"/api/captains/{a}?player={a}").json()["you"] is True
+    assert cl.get("/api/captains/999999").status_code == 404
+
+
+def test_sight_and_price_survey(tmp_path: Path) -> None:
+    cl, a, _ = _client(tmp_path)
+    s = cl.get(f"/api/players/{a}/sight").json()
+    kinds = {x["kind"] for x in s["lookouts"]}
+    assert "fleet" in kinds and any(k.startswith(("island", "watchtower")) for k in kinds)
+    assert all(x["range"] >= 1 for x in s["lookouts"])
+    p = cl.get(f"/api/players/{a}/prices?resource=food").json()
+    assert p["ports"] and all("company_buys" in r for r in p["ports"] if r["kind"] == "free_port")
+    assert cl.get(f"/api/players/{a}/prices?resource=unobtainium").status_code == 404

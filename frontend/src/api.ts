@@ -18,15 +18,91 @@ export interface MapIsland {
   terrain: string;
   owner: number | null;
   owner_name: string | null;
+  /** The owner's party: their faction, or the captain themself (null for Free Ports). */
+  party: number | null;
   free_port: boolean;
   settled: boolean;
+  hall_level: number;
+}
+
+export type Relation = "you" | "ally" | "war" | "neutral";
+
+/** A power whose flag flies on a charted island (the political chart). */
+export interface Party {
+  id: number;
+  name: string;
+  faction: boolean;
+  relation: Relation;
+  captains: number[];
+  islands: number;
 }
 
 export interface WorldMap {
   radius: number;
   /** Hexes this captain has charted (null for the full, unfiltered map). */
   charted: Hex[] | null;
+  parties: Party[];
   islands: MapIsland[];
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  text: string;
+  earned: boolean;
+}
+
+/** A captain's public profile. */
+export interface Profile {
+  id: number;
+  name: string;
+  npc: boolean;
+  state: string;
+  party: number;
+  party_name: string;
+  faction: { id: number; name: string; type: string } | null;
+  islands: number;
+  bio: string;
+  you: boolean;
+  relation?: Relation;
+  protected_until: number;
+  infamy: number;
+  intel_reputation: string;
+  at_war_with: { id: number; name: string }[];
+  holdings: { islands: number; towns: number; largest_hall: number; by_size: Record<string, number> };
+  island_list: { id: number; name: string; size: string; terrain: string; hall_level: number; home: boolean; hex?: Hex }[];
+  faction_detail: {
+    id: number;
+    name: string;
+    type: string;
+    leader: string | null;
+    members: { id: number; name: string }[];
+    founded_tide: number;
+  } | null;
+  achievements: Achievement[];
+  chronicle: { tide: number; kind: string; text: string }[];
+}
+
+/** Where a captain is watching from right now (the intel chart). */
+export interface Sight {
+  tide: number;
+  lookouts: { hex: Hex; range: number; kind: string; name: string }[];
+}
+
+export interface PriceRow {
+  port: number;
+  name: string;
+  kind: string;
+  hex: Hex;
+  distance: number | null;
+  resource: string;
+  base: string;
+  best_bid: string | null;
+  best_ask: string | null;
+  company_buys?: string;
+  company_sells?: string;
+  last: string | null;
+  you_have?: string;
 }
 
 export interface Project {
@@ -94,7 +170,9 @@ export interface Port {
   id: number;
   name: string;
   kind: string;
+  hex: Hex;
   distance: number | null;
+  your_goods_here: Record<string, string>;
 }
 
 export interface PlayerView {
@@ -244,6 +322,12 @@ export const api = {
     req<OrderResult>(`/players/${pid}/orders/${index}`, { method: "DELETE" }),
   market: (port: number, pid?: number) =>
     req<Market>(`/ports/${port}/market${pid === undefined ? "" : `?player=${pid}`}`),
+  profile: (cid: number, pid?: number) => req<Profile>(`/captains/${cid}${pid === undefined ? "" : `?player=${pid}`}`),
+  setBio: (pid: number, text: string) =>
+    req<{ bio: string }>(`/players/${pid}/bio`, { method: "PUT", body: JSON.stringify({ text }) }),
+  sight: (pid: number) => req<Sight>(`/players/${pid}/sight`),
+  prices: (pid: number, resource: string) =>
+    req<{ resource: string; ports: PriceRow[] }>(`/players/${pid}/prices?resource=${encodeURIComponent(resource)}`),
   advance: () => post<{ tide: number }>("/dev/advance"),
 };
 

@@ -24,12 +24,17 @@ For client development, run `npm run dev` (Vite on :5173, proxying `/api` to :80
 - **Island panel:** stats, storehouse and deposits; lay a keel, and move gold between the island treasury and your Bank.
 - **Fleets:** set a course by tapping the chart (an islet you can't dock at gets the sea beside it), hold, and load or unload at home.
 - **The Exchange:** prices at ports; tap a good to post a sell or buy order, and see what you hold there and your open orders.
+- **Chart views** (top right of the chart), each with its own panel tab:
+  - **Political:** each power's territorial waters (reach grows with island size), washed in its colour with a border; your own in gold, rivals at war edged in red. A legend, and a **Powers** tab listing the powers on your chart and every captain by islands held. Tap a held island to open its captain's profile.
+  - **Captain profiles:** public facts only (islands, towns, best Hall, faction and members, wars, intel reputation, Chronicle entries), achievements as pixel badges (locked ones greyed), a bio you can edit on your own profile, and **Write a letter**.
+  - **Intel:** charted waters no lookout of yours watches now are fogged, with a dashed red edge where your sight ends; sightings show their age. The Intel tab lists your lookouts and their ranges above the Ledger.
+  - **Trade:** a coin over every Exchange, with the chosen good's prices on the chart. The **Trade** tab ranks every known Exchange for that good (best place to sell and to buy underlined), opens the Exchange you pick to post or cancel orders, and lists your goods in port storage.
 - **Orders** (pending, with cancel), the **Dispatch** (with a first-week checklist and faction invitations you can accept), the **Intel Ledger**, and **Messages**.
 - A phone layout (island or chart over a bottom panel). One light theme; the font is VT323 from Google Fonts, with a monospace fallback offline. Sprites are character grids in `pixel.ts`.
 
 ## Not yet
 
-- Factions, diplomacy and treaties, war orders (raid, patrol), and intel share and forge.
+- Faction actions (join, vote, treaties), war orders (raid, patrol), and intel share and forge from the client.
 - Generated API types (OpenAPI to TypeScript).
 - Choosing which plot a new building goes on (the server doesn't store plot positions; the scene places buildings by id).
 - PixiJS, the PWA, and push notifications.

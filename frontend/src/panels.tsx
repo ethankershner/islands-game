@@ -501,7 +501,7 @@ function FleetCard({
   );
 }
 
-function MarketPanel({ port, pid, submit }: { port: number; pid: number; submit: Submit }) {
+export function MarketPanel({ port, pid, submit }: { port: number; pid: number; submit: Submit }) {
   const [m, setM] = useState<Market | null>(null);
   const [err, setErr] = useState("");
   const [side, setSide] = useState<"sell" | "buy">("sell");
@@ -630,6 +630,7 @@ export function HerePanel({
   submit,
   plot,
   onPlot,
+  onProfile,
 }: {
   hex: Hex | null;
   view: PlayerView;
@@ -642,6 +643,7 @@ export function HerePanel({
   submit: Submit;
   plot: PlotSel | null;
   onPlot: (p: PlotSel | null) => void;
+  onProfile: (captain: number) => void;
 }) {
   const [showMarket, setShowMarket] = useState(false);
   useEffect(() => setShowMarket(false), [hex?.[0], hex?.[1]]);
@@ -663,8 +665,16 @@ export function HerePanel({
         <p className="muted">
           {island.free_port
             ? "A Free Port: anyone may dock and trade here."
-            : island.owner_name
-              ? `Held by ${island.owner_name}.`
+            : island.owner_name && island.owner !== null
+              ? (
+                  <>
+                    Held by{" "}
+                    <button className="link" onClick={() => onProfile(island.owner!)}>
+                      {island.owner_name}
+                    </button>
+                    . A {island.size} {island.terrain} island.
+                  </>
+                )
               : `Unclaimed ${island.size} ${island.terrain} island.`}
         </p>
       )}
@@ -736,7 +746,17 @@ export function OrdersPanel({
   );
 }
 
-export function IntelPanel({ pid, tide, onFocus }: { pid: number; tide: number; onFocus: (h: Hex) => void }) {
+export function IntelPanel({
+  pid,
+  tide,
+  onFocus,
+  lookouts,
+}: {
+  pid: number;
+  tide: number;
+  onFocus: (h: Hex) => void;
+  lookouts?: { hex: Hex; range: number; kind: string; name: string }[];
+}) {
   const [reps, setReps] = useState<Report[] | null>(null);
   useEffect(() => {
     api.intel(pid).then(setReps, () => setReps([]));
@@ -744,6 +764,22 @@ export function IntelPanel({ pid, tide, onFocus }: { pid: number; tide: number; 
   if (!reps) return <p className="muted">Loading…</p>;
   return (
     <div>
+      {lookouts && (
+        <>
+          <h2>Your lookouts</h2>
+          <ul className="list">
+            {lookouts.map((l, i) => (
+              <li key={i} className="clickable" onClick={() => onFocus(l.hex)}>
+                <span>{l.name}</span>
+                <span className="muted">
+                  {l.kind}, sees {l.range} hex{l.range === 1 ? "" : "es"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">Fleets can hide in charted waters no lookout watches. Watchtowers and Sloops see farther.</p>
+        </>
+      )}
       <h2>Intel Ledger</h2>
       {reps.length === 0 && <p className="muted">Nothing sighted lately. Watchtowers and Sloops see farther.</p>}
       <ul className="list">
@@ -757,10 +793,13 @@ export function IntelPanel({ pid, tide, onFocus }: { pid: number; tide: number; 
   );
 }
 
-export function MessagesPanel({ pid, tide }: { pid: number; tide: number }) {
+export function MessagesPanel({ pid, tide, initialTo }: { pid: number; tide: number; initialTo?: number | null }) {
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [caps, setCaps] = useState<Captain[]>([]);
-  const [to, setTo] = useState<number | "">("");
+  const [to, setTo] = useState<number | "">(initialTo ?? "");
+  useEffect(() => {
+    if (initialTo) setTo(initialTo);
+  }, [initialTo]);
   const [text, setText] = useState("");
   const load = () => api.messages(pid).then(setMsgs, () => {});
   useEffect(() => {

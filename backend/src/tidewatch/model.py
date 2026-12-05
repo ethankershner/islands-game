@@ -316,6 +316,7 @@ class Player:
     intel_consistent: int = 0
     # Human captains only: hexes they have charted, as sorted [q, r] pairs (client chart).
     explored: list[list[int]] = field(default_factory=list)
+    bio: str = ""  # public, written by the captain (client profile)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -337,6 +338,7 @@ class Player:
             "intel_checked": self.intel_checked,
             "intel_consistent": self.intel_consistent,
             "explored": self.explored,
+            "bio": self.bio,
         }
 
     @classmethod
@@ -360,6 +362,7 @@ class Player:
             intel_checked=int(d.get("intel_checked", 0)),
             intel_consistent=int(d.get("intel_consistent", 0)),
             explored=[[int(q), int(r)] for q, r in d.get("explored", [])],
+            bio=str(d.get("bio", "")),
         )
 
 

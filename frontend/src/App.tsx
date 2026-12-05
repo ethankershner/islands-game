@@ -1,11 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Dispatch, type Order, type PlayerView, type Rules, type WorldInfo, type WorldMap } from "./api";
+import {
+  api,
+  type Dispatch,
+  type Order,
+  type PlayerView,
+  type PriceRow,
+  type Rules,
+  type Sight,
+  type WorldInfo,
+  type WorldMap,
+} from "./api";
+import { type Layer, partyColor } from "./chartLayers";
 import { type Hex, distance, key, neighbors } from "./hex";
 import { IslandScene, type PlotSel } from "./IslandScene";
 import { type Fit, MapView } from "./MapView";
 import { DispatchPanel, HerePanel, IntelPanel, MessagesPanel, OrdersPanel } from "./panels";
+import { PowersPanel, ProfilePanel, TradePanel, priceLine } from "./views";
 
-type Tab = "dispatch" | "here" | "orders" | "intel" | "messages";
+type Tab = "dispatch" | "here" | "orders" | "intel" | "trade" | "powers" | "messages";
+
+/** Each chart view has a panel tab that goes with it. */
+const LAYER_TAB: Partial<Record<Layer, Tab>> = { political: "powers", intel: "intel", trade: "trade" };
+const TAB_LAYER: Partial<Record<Tab, Layer>> = { powers: "political", intel: "intel", trade: "trade" };
+const LAYERS: [Layer, string][] = [
+  ["chart", "Chart"],
+  ["political", "Political"],
+  ["intel", "Intel"],
+  ["trade", "Trade"],
+];
 type Mode = "island" | "chart";
 const STORE_KEY = "tidewatch.player";
 
@@ -45,6 +67,13 @@ export function App() {
   const [picking, setPicking] = useState(false);
   const [focus, setFocus] = useState<Hex | null>(null);
   const [fit, setFit] = useState<Fit>({ n: 0, to: "local" });
+  const [layer, setLayer] = useState<Layer>("chart");
+  const [profile, setProfile] = useState<number | null>(null);
+  const [letterTo, setLetterTo] = useState<number | null>(null);
+  const [sight, setSight] = useState<Sight | null>(null);
+  const [good, setGood] = useState("timber");
+  const [priceRows, setPriceRows] = useState<PriceRow[] | null>(null);
+  const [tradePort, setTradePort] = useState<number | null>(null);
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fatal, setFatal] = useState("");
@@ -74,6 +103,21 @@ export function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // The intel view needs your lookouts; the trade view, one good's prices everywhere.
+  useEffect(() => {
+    if (pid === null || layer !== "intel") return;
+    api.sight(pid).then(setSight, () => setSight(null));
+  }, [pid, layer, view]);
+  const wantPrices = layer === "trade" || tab === "trade";
+  useEffect(() => {
+    if (pid === null || !wantPrices) return;
+    setPriceRows(null);
+    api.prices(pid, good).then(
+      (r) => setPriceRows(r.ports),
+      () => setPriceRows([]),
+    );
+  }, [pid, good, wantPrices, view]);
 
   // Start on the home island, with the chart centred on it.
   const home = view?.islands[0];
@@ -126,6 +170,18 @@ export function App() {
       setSelected(h);
       return;
     }
+    const isl = map?.islands.find((i) => same(i.hex, h));
+    if (layer === "political" && isl?.owner != null && !isl.free_port) {
+      setSelected(h);
+      openProfile(isl.owner);
+      return;
+    }
+    if (layer === "trade" && isl && view?.ports.some((p) => p.id === isl.id)) {
+      setSelected(h);
+      setTradePort(isl.id);
+      setTab("trade");
+      return;
+    }
     const own = view?.islands.find((i) => same(i.hex, h));
     if (own) {
       goAshore(own.id);
@@ -135,6 +191,24 @@ export function App() {
     const here = view?.fleets.find((f) => same(f.hex, h));
     if (here) setFleet(here.id);
     setTab("here");
+  };
+
+  const openProfile = (id: number) => {
+    setProfile(id);
+    setTab("powers");
+  };
+
+  const chooseLayer = (l: Layer) => {
+    setLayer(l);
+    const t = LAYER_TAB[l];
+    if (t) setTab(t);
+  };
+
+  const chooseTab = (t: Tab) => {
+    setTab(t);
+    if (t === "powers") setProfile(null);
+    const l = TAB_LAYER[t];
+    if (l && mode === "chart") setLayer(l);
   };
 
   /** Dock at ports and own islands; for any other island, sail to the sea beside it. */
@@ -204,8 +278,11 @@ export function App() {
     ["here", mode === "island" && island ? island.name : "Here"],
     ["orders", "Orders"],
     ["intel", "Intel"],
+    ["trade", "Trade"],
+    ["powers", "Powers"],
     ["messages", "Letters"],
   ];
+  const prices = new Map((priceRows ?? []).map((r) => [r.port, priceLine(r)] as [number, string]));
 
   return (
     <div className="app">
@@ -271,6 +348,11 @@ export function App() {
               focus={focus}
               fit={fit}
               onSelect={onSelect}
+              layer={layer}
+              parties={map.parties}
+              lookouts={sight?.lookouts ?? []}
+              ports={view.ports.map((p) => p.id)}
+              prices={layer === "trade" ? prices : new Map()}
             />
           )}
           <div className="switcher" role="tablist" aria-label="View">
@@ -298,6 +380,54 @@ export function App() {
             </button>
           </div>
           {mode === "chart" && !picking && (
+            <div className="layers" role="tablist" aria-label="Chart view">
+              {LAYERS.map(([l, label]) => (
+                <button
+                  key={l}
+                  role="tab"
+                  aria-selected={layer === l}
+                  className={layer === l ? "on" : ""}
+                  onClick={() => chooseLayer(l)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {mode === "chart" && !picking && layer !== "chart" && (
+            <div className="legend">
+              {layer === "political" &&
+                (map.parties.length === 0 ? (
+                  <span className="muted">No flags on your chart yet.</span>
+                ) : (
+                  map.parties.slice(0, 6).map((p) => (
+                    <div key={p.id}>
+                      <span className="swatch" style={{ background: partyColor(p, p.id) }} /> {p.name}
+                      {p.relation === "war" && <span className="tag tag-war">war</span>}
+                    </div>
+                  ))
+                ))}
+              {layer === "intel" && (
+                <>
+                  <div>
+                    <span className="swatch swatch-clear" /> Watched now
+                  </div>
+                  <div>
+                    <span className="swatch swatch-fog" /> Charted, not watched
+                  </div>
+                  <div>
+                    <span className="swatch swatch-edge" /> Edge of your sight
+                  </div>
+                </>
+              )}
+              {layer === "trade" && (
+                <div>
+                  <span className="coin" /> Exchanges · prices for <b>{good}</b>
+                </div>
+              )}
+            </div>
+          )}
+          {mode === "chart" && !picking && (
             <div className="zoomer">
               <button onClick={() => setFit((f) => ({ n: f.n + 1, to: "local" }))}>Home waters</button>
               <button onClick={() => setFit((f) => ({ n: f.n + 1, to: "world" }))}>All I know</button>
@@ -318,7 +448,7 @@ export function App() {
                 role="tab"
                 aria-selected={tab === t}
                 className={tab === t ? "tab active" : "tab"}
-                onClick={() => setTab(t)}
+                onClick={() => chooseTab(t)}
               >
                 {label}
                 {t === "orders" && view.pending_orders.length > 0 && (
@@ -355,6 +485,7 @@ export function App() {
                 submit={submitAndRefresh}
                 plot={plot}
                 onPlot={setPlot}
+                onProfile={openProfile}
               />
             )}
             {tab === "orders" && <OrdersPanel view={view} map={map.islands} onCancel={cancel} />}
@@ -362,6 +493,7 @@ export function App() {
               <IntelPanel
                 pid={pid}
                 tide={view.tide}
+                lookouts={layer === "intel" ? sight?.lookouts : undefined}
                 onFocus={(h) => {
                   setMode("chart");
                   setFocus(h);
@@ -369,7 +501,44 @@ export function App() {
                 }}
               />
             )}
-            {tab === "messages" && <MessagesPanel pid={pid} tide={view.tide} />}
+            {tab === "trade" && (
+              <TradePanel
+                pid={pid}
+                view={view}
+                resources={rules.resources}
+                good={good}
+                onGood={setGood}
+                rows={priceRows}
+                port={tradePort}
+                onPort={(id, h) => {
+                  setTradePort(id);
+                  setSelected(h);
+                  setFocus(h);
+                }}
+                submit={submitAndRefresh}
+              />
+            )}
+            {tab === "powers" &&
+              (profile === null ? (
+                <PowersPanel pid={pid} tide={view.tide} parties={map.parties} onProfile={openProfile} />
+              ) : (
+                <ProfilePanel
+                  cid={profile}
+                  pid={pid}
+                  tide={view.tide}
+                  onBack={() => setProfile(null)}
+                  onFocus={(h) => {
+                    setMode("chart");
+                    setFocus(h);
+                    setSelected(h);
+                  }}
+                  onWrite={(id) => {
+                    setLetterTo(id);
+                    setTab("messages");
+                  }}
+                />
+              ))}
+            {tab === "messages" && <MessagesPanel pid={pid} tide={view.tide} initialTo={letterTo} />}
           </div>
         </aside>
       </main>
