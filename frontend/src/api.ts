@@ -150,6 +150,44 @@ export interface ObserverFleet {
   voyage?: { kind: "freight" | "trade" | "course"; text: string; to: string | null } | null;
 }
 
+/** Who traded with whom (observer): the trade ledger summed over a window of Tides. */
+export interface TradeWho {
+  id: number;
+  name: string;
+  qty: number;
+}
+export interface TradeGood {
+  resource: string;
+  made: number;
+  company_sold: number;
+  company_bought: number;
+  captains: number;
+  captain_price: number | null;
+  makers: TradeWho[];
+  buyers: TradeWho[];
+  sources: TradeWho[];
+}
+export interface TradeFlow {
+  seller: number;
+  seller_name: string;
+  buyer: number;
+  buyer_name: string;
+  resource: string;
+  qty: number;
+  value: number;
+}
+export interface TradeSummary {
+  tides: number;
+  from_tide: number | null;
+  company_sold: number;
+  company_bought: number;
+  captains: number;
+  captain_share: number | null;
+  series: { tide: number; share: number | null }[];
+  goods: TradeGood[];
+  flows: TradeFlow[];
+}
+
 export interface PriceRow {
   port: number;
   name: string;
@@ -541,6 +579,7 @@ export const api = {
   observer: () => req<ObserverSummary>("/observer/summary"),
   observerFleets: () => req<ObserverFleet[]>("/observer/fleets"),
   politics: (pid?: number) => req<PoliticsView>(`/politics${pid === undefined ? "" : `?player=${pid}`}`),
+  observerTrade: (tides = 50) => req<TradeSummary>(`/observer/trade?tides=${tides}`),
   observerPrices: (resource: string) =>
     req<{ resource: string; ports: PriceRow[] }>(`/observer/prices?resource=${encodeURIComponent(resource)}`),
 };

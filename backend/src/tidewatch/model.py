@@ -508,6 +508,9 @@ class World:
     company_drift: dict[str, int] = field(default_factory=dict)
     # Last trade price per "port:resource" (fixed-point gold per unit) and its Tide.
     last_price: dict[str, list[int]] = field(default_factory=dict)
+    # The trade ledger (rules/tradelog.py): per Tide, every Exchange fill summed by port,
+    # good, buyer and seller (0 = the Company), and the refined goods each power made.
+    trade_log: list[dict[str, Any]] = field(default_factory=list)
     # Wars between players, keyed "low:high" player ids (factions replace players in M4).
     wars: dict[str, dict[str, int]] = field(default_factory=dict)
     war_announcements: list[dict[str, int]] = field(default_factory=list)
@@ -588,6 +591,7 @@ class World:
             "contracts": [c.to_dict() for _, c in sorted(self.contracts.items())],
             "company_drift": dict(sorted(self.company_drift.items())),
             "last_price": dict(sorted(self.last_price.items())),
+            "trade_log": list(self.trade_log),
             "wars": dict(sorted(self.wars.items())),
             "war_announcements": list(self.war_announcements),
             "peace_offers": dict(sorted(self.peace_offers.items())),
@@ -638,6 +642,7 @@ class World:
             w.contracts[c.id] = c
         w.company_drift = {str(k): int(v) for k, v in d["company_drift"].items()}
         w.last_price = {str(k): [int(x) for x in v] for k, v in d["last_price"].items()}
+        w.trade_log = list(d.get("trade_log", []))
         w.wars = {str(k): {str(a): int(b) for a, b in v.items()} for k, v in d["wars"].items()}
         w.war_announcements = [
             {str(a): int(b) for a, b in x.items()} for x in d["war_announcements"]

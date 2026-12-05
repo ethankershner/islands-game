@@ -3,6 +3,33 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: captains trade with each other
+
+The trade assessment (`playtests/sims/trade-assessment-2026-12-05.md`) found the Mainland
+Company was 96-98% of all trade value, and nobody ran the iron chain. 30 NPCs, 200 Tides,
+before and after:
+
+| Measure | Before (77 / 5) | After (77 / 5) |
+|---------|-----------------|----------------|
+| Trade between captains | 2.3% / 3.6% | 15% / 27% (30%+ in the first 100 Tides) |
+| Smelters / workshops at Tide 200 | 0 / 0 | 9 / 8 and 7 / 7 |
+| Tools made | 0 | 1,962 / 1,330 |
+| Islands at Hall 2+ (Tide 100 / 200) | 7 / 15 and 12 / 17 | 2 / 10 and 7 / 16 |
+| Idle gold at Tide 200 | 106k / 89k | 95k / 99k |
+| Islands held | 36 / 35 | 32 / 36 |
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `mainland_company.scarce` (`market.yaml`) | every good at 150%, 200 a Tide | iron 200% (15), tools 200% (8), arms 200% (6), cannon 250% (2) | The Company sold every tool (seed 77); at 250% and 4-6 tools, Hall L2 came 100 Tides late |
+| NPC prices (`npc.yaml` `planner`) | `sell_price_mult` 0.9, `buy_price_mult` 1.8, unsold goods dumped after 2 Tides | `ask_mult` 1.05 down `ask_step` 0.1 a visit; `bid_mult` 0.95 up `bid_step` 0.25; `market_wait` 2, `market_raises` 3 | Asks at the Company's 60% and bids above its 150% meant NPCs only ever met the Company |
+| `port_detour` | always the nearest Free Port | up to 8 hexes farther for a better book | Toolmakers sold at one port while buyers bid at another (seed 77) |
+| `made_goods_reserve` | refined goods kept like any building good (half the warehouse) | 25 | A toolmaker sold none of its tools |
+| `input_stock_tides` | (none) | 5 Tides of inputs for smelters, workshops, armories and foundries | Ore islands had no timber to smelt with |
+| Mine score on an ore deposit; smelter, workshop (no Hall L2 needed), foundry, armory (`npc/planner.py`) | smelter 45, workshop only at Hall L2 | mine 76, smelter 70, workshop 78 first with room cleared for it | 0 smelters and 0 workshops in 200 Tides |
+| `SACRIFICE_ORDER` (`npc/military.py`) | smelter 4th to go for a Barracks | the iron chain last | War by Tide 20 demolished every smelter (seed 77) |
+| Sawmill and weavery inputs | (none) | not bought | Planks from timber bought at 150% are worth less than the timber |
+| War ban, faction fees, blockaded harbours (`rules/market.py`, `rules/orders.py`) | in docs/05 but not built | built | Shutting trade down did nothing |
+
 ## 2026-12-05: wars in the first month
 
 Players shouldn't wait more than a month for a war. Before: the first NPC war came near Tide

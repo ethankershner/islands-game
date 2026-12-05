@@ -34,10 +34,11 @@ The Exchange is one world-wide order book, split by **port**. Every order names 
 ### Clearing
 - At Tide phase 7, each port's book is cleared using **price-time priority**. The trade price is the earlier (resting) order's price.
 - Goods transfer **within the port**. Moving them anywhere else needs a ship.
-- **Fees:** 3% of trade value, paid by the seller. Halved for trades between members of the same faction. The Company faction pays 1.5% on all trades (see [08](08-factions-and-diplomacy.md)).
+- **Fees:** 3% of trade value, paid by the seller. Halved for trades between members of the same faction (built). The Company faction pays 1.5% on all trades (see [08](08-factions-and-diplomacy.md)).
 
 ### Restrictions
-- **No trades between factions at war.** Orders from players at war cannot match, and an order fails if the port's owner is at war with either party.
+- **No trades between factions at war** (built). Orders from players at war cannot match, nor at a port whose owner is at war with either party. Both orders keep resting for someone else.
+- **A blockaded harbour moves no goods** (built). While a blockade holds, nobody loads or unloads at the island except the blockaders' own side, and its Exchange is shut. A siege cuts the island's trade, not only its food.
 - Players with high **Infamy** are refused at Free Ports.
 - **Price visibility:** every player sees prices at every port that is within detection of one of their observers, or within 10 hexes of one of their islands, plus all Free Ports. Prices elsewhere show as last-known, with a timestamp. This makes trade intel valuable.
 
@@ -63,12 +64,24 @@ Flow: post → a hauler accepts (escrow locks) → the hauler's ship loads at th
 
 This NPC provides price floors and ceilings and a safety valve for basic goods. It is present only at Free Ports.
 
-- **Sells** every raw and refined good at **150% of base value**, limited to 200 units per good per port per Tide.
+- **Sells** raw goods and planks and canvas at **150% of base value**, limited to 200 units per good per port per Tide.
+- **Refined and military goods are scarce** (`market.yaml` `scarce`): iron at 200% (15 a Tide per port), tools at 200% (8), arms at 200% (6) and cannon at 250% (2). The captains who make them are the market; the Company is the last resort.
 - **Buys** every good at **60% of base value**, limited to 200 units per good per port per Tide.
 - **Spice:** the Company buys Spice at **90%** of base value with no volume cap. This makes Spice the main source of new gold in the economy and a strategic resource.
 - Its prices drift ±10% per Tide based on how much players have bought or sold there.
 
 Design intent: the Company keeps new players from being totally stuck, and caps extreme price gouging. It is always a worse deal than a fair player trade.
+
+**Why scarce goods (trade assessment, `playtests/sims/trade-assessment-2026-12-05.md`):** when the Company sold everything at 150%, it was 96-98% of all trade. Every island bought its tools there and sold its ore there, so no captain needed another, and nobody built a smelter or a workshop.
+
+### NPC merchants make markets (built)
+
+NPC merchants trade with captains first and fall back on the Company:
+
+- **Offers rest.** At the Free Port an NPC offers its surplus at about base value (105%) and leaves the offer resting when it sails home, so captains who come later can buy. Each visit it's still unsold, the ask drops 10%, until the Company takes it at 60%.
+- **Bids climb.** For what it wants it bids a little under base value (95%), and raises the bid 25% each Tide it waits at the port and each visit it's still short, up to the Company's price. A visit ends with the goods: from a captain if one offers them, otherwise from the Company.
+- **They pick their market.** A merchant sails to the nearest Free Port, unless one up to 8 hexes farther has captains bidding for its cargo, offering what it wants, or holding goods it left there.
+- **Specialists.** An ore island builds a mine and a smelter first, then a workshop (clearing a low-value building for it if it's full). Then a foundry and an armory. It buys the timber, planks and iron those need. What its refineries make is for sale above a small reserve. Wartime demolitions take the iron chain last.
 
 ## 5.4 Black markets
 

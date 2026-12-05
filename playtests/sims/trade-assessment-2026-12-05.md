@@ -78,11 +78,11 @@ NPCs do have rules to build a smelter and a workshop, but those ideas lose out t
 the few free building plots. So no island becomes "the toolmaker", and the specialised roles
 that would make captains need each other never appear.
 
-### 4. No warship was built in 200 Tides.
+### 4. Hardly any warships were built.
 
-Warships stayed at 5 in every run: the starting brigantines. Cannon come only from the Company,
-and NPCs never put cannon on their shopping lists. This is why wars now start early but rarely
-end in a decisive sea battle or a captured island.
+Over 200 Tides NPCs built a couple of dozen sloops and nothing bigger. The only brigantines
+were the 5 they started with. Cannon came only from the Company (20 bought in 200 Tides). This
+is why wars now start early but rarely end in a decisive sea battle or a captured island.
 
 ### 5. Is shutting trade down harmful? Yes in principle, but war never shuts it down.
 
@@ -148,4 +148,36 @@ Steps 2 and 3 matter most, and should go together: making NPCs trade with each o
 limiting the Company changes little, and limiting the Company without NPC market-making would
 leave islands stuck at Hall 1, as the no-Company run shows.
 
-*Scripts: `tradestudy.py` and `econ.py`, in the session scratchpad.*
+## Results (built the same day)
+
+Steps 1-5 were built (see `data/balance/CHANGELOG.md`, "captains trade with each other", and
+docs/05):
+
+- **Dashboard.** The observer's Trade tab shows the captains' share, flows and makers, read
+  from a new trade ledger.
+- **Market makers.** NPC merchants post resting offers and bids near base value and pick their
+  Free Port.
+- **The Company** sells iron, tools, arms and cannon at a premium and in small amounts.
+- **Specialists.** Ore islands smelt and make tools.
+- **War and trade.** Enemies can't trade, faction members pay half the fee, and a blockaded
+  harbour moves no goods.
+
+| Tide 200, 30 NPCs | before (77 / 5) | after (77 / 5) |
+|---|---|---|
+| Trade between captains | 2.3% / 3.6% | 15% / 27% |
+| Smelters / workshops | 0 / 0 | 9 / 8 and 7 / 7 |
+| Tools made | 0 | 1,962 / 1,330 |
+| Hall 2+ at Tide 100 / 200 | 7 / 15 and 12 / 17 | 2 / 10 and 7 / 16 |
+| Islands held | 36 / 35 | 32 / 36 |
+
+**The cost:** growth is slower, mostly on seed 77, where Hall 2 comes about 50 Tides later.
+Tools are now made by 7 or 8 islands, and buyers wait for them.
+
+**Not done yet:**
+
+- No foundry or armory gets built: they need a free plot after the workshop. Cannon still come
+  only from the Company, so warships are still sloops.
+- Gold still piles up (about 95k by Tide 200).
+- No escorts, convoys, faction warehouses or blockade runners yet.
+
+*Scripts: `tradestudy.py`, `ts2.py` and `econ.py`, in the session scratchpad.*

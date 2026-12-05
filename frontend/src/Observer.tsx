@@ -12,6 +12,7 @@ import { LineChart, Spark } from "./charts";
 import { ProfilePanel, priceLine } from "./views";
 import { ShipList } from "./ships";
 import { PoliticsPanel } from "./politics";
+import { TradeDashboard } from "./trade";
 
 type Tab = "world" | "chronicle" | "trade" | "powers" | "politics" | "blockades" | "fleets";
 const SPEEDS = [0.5, 1, 2, 5, 10];
@@ -371,6 +372,14 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
             {tab === "trade" && (
               <div>
                 <h2>Trade</h2>
+                <TradeDashboard
+                  tide={sum.tide}
+                  onProfile={(c) => {
+                    setProfile(c);
+                    setTab("powers");
+                  }}
+                />
+                <h4>Prices</h4>
                 <p className="muted">
                   Company selling price, averaged over the Free Ports; volume traded this Tide. {sum.totals.open_orders} open
                   captains' orders.

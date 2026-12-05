@@ -37,7 +37,7 @@ from tidewatch.rules.buildings import (
     slots_used,
     storage_cap,
 )
-from tidewatch.rules.market import company_prices
+from tidewatch.rules.market import company_prices, sellable_at
 
 CONSTRUCTION_GOODS = ("timber", "stone", "planks", "iron", "tools", "fiber", "canvas", "resin")
 
@@ -161,7 +161,8 @@ def _candidates(
         rich = home.deposits.get(res, 0)
         if rich and _count(home, btype) == 0:
             value = mul(b.base_value[res], rich) // Q
-            add_build(btype, 50 + min(30, value * 2), f"exploit the {res} deposit")
+            score = 76 if res == "ore" else 50 + min(30, value * 2)  # ore: the iron trade
+            add_build(btype, score, f"exploit the {res} deposit")
 
     # Refine what the island makes, or what piles up in its stores (timber and ore come
     # from deposits, the start stock and trade). Planks and tools gate every Hall upgrade,
@@ -174,16 +175,25 @@ def _candidates(
         add_build("sawmill", 60, "turn timber into planks")
     if has_building(home, "hemp_field") and _count(home, "weavery") == 0:
         add_build("weavery", 45, "turn fiber into canvas")
+    # Refining specialists (trade assessment 2026-12-05: in 200 Tides nobody built a
+    # smelter, workshop, armory or foundry; every tool came from the Company). An ore
+    # island smelts, a smelter's island makes tools, then cannon and arms, buying the
+    # timber, planks and iron it lacks (see _input_wants).
+    smelts = has_building(home, "smelter")
     if _count(home, "smelter") == 0 and (
         has_building(home, "mine") or stock.get("ore", 0) >= fp(150)
     ):
-        add_build("smelter", 45, "turn ore into iron")
-    if (
-        _count(home, "workshop") == 0
-        and home.hall_level >= 2
-        and (has_building(home, "smelter") or stock.get("iron", 0) >= fp(20))
-    ):
-        add_build("workshop", 58, "make tools (Hall upgrades, shipyards and ships need them)")
+        add_build("smelter", 70 if home.deposits.get("ore") else 50, "turn ore into iron")
+    if _count(home, "workshop") == 0 and (smelts or stock.get("iron", 0) >= fp(20)):
+        add_build(
+            "workshop",
+            78 if smelts else 66,
+            "make tools (Hall upgrades, shipyards and ships need them)",
+        )
+    if _count(home, "foundry") == 0 and smelts and has_building(home, "workshop"):
+        add_build("foundry", 52, "cast cannon for warships (ours, and to sell)")
+    if _count(home, "armory") == 0 and smelts and has_building(home, "workshop"):
+        add_build("armory", 46, "make arms for soldiers and marines")
     if _count(home, "counting_house") == 0 and home.treasury > fp(300):
         add_build("counting_house", 72, "reach the Bank (trade gold lives there)")
     cap_goods = storage_cap(home, b)
@@ -236,11 +246,53 @@ def _candidates(
     return out
 
 
+# What a full island with a smelter gives up to fit a Workshop: a toolmaker is worth more
+# than a second farm's worth of stone or a hemp field (trade assessment 2026-12-05).
+WORKSHOP_ROOM = (
+    "market",
+    "warehouse",
+    "watchtower",
+    "resin_tapper",
+    "hemp_field",
+    "weavery",
+    "quarry",
+)
+
+
+def _room_for_workshop(n: Npc) -> bool:
+    """A smelting island's next building is its Workshop: built as soon as it can pay,
+    and a full island first clears a low-value building for it."""
+    home, b = n.home, n.balance
+    if not has_building(home, "smelter") or has_building(home, "workshop"):
+        return False
+    if slots_total(home, b) - slots_used(home) > 0:
+        cost = level_cost(b.buildings["workshop"], 1, b)
+        if can_pay(home, cost, bank_for(home, n.player)):
+            n.memory["wants"] = {
+                r: q - home.storage.get(r, 0)
+                for r, q in cost.items()
+                if r != GOLD and q > home.storage.get(r, 0)
+            }
+            return False
+        return n.submit(
+            {"type": "build", "island": home.id, "building": "workshop"},
+            "build a Workshop: our iron makes tools",
+        )
+    for btype in WORKSHOP_ROOM:
+        victim = next((x for _, x in sorted(home.buildings.items()) if x.type == btype), None)
+        if victim is not None:
+            return n.submit(
+                {"type": "demolish", "island": home.id, "building_id": victim.id},
+                f"demolish the {btype} to make room for a Workshop",
+            )
+    return False
+
+
 def plan_construction(n: Npc) -> None:
     from tidewatch.npc import military
 
     n.memory["wants"] = {}
-    if n.home.build_queue:
+    if n.home.build_queue or _room_for_workshop(n):
         return
     from tidewatch.npc import colonize
 
@@ -276,6 +328,34 @@ def plan_construction(n: Npc) -> None:
             n.memory["wants"] = wants
             n.reasons.append(f"want {', '.join(sorted(wants))} for: {why}")
             return
+
+
+REFINERIES = ("sawmill", "weavery", "smelter", "workshop", "armory", "foundry")
+
+
+# Refineries worth feeding from the market. A sawmill or weavery runs on the island's own
+# timber or fiber: bought at the Company's price, 20 timber cost more than 10 planks fetch.
+FED = ("smelter", "workshop", "armory", "foundry")
+
+
+def _input_wants(n: Npc) -> None:
+    """Keep a few Tides of inputs for the island's iron-chain refineries: what's short is
+    wanted, so it isn't sold and the merchant bids for it at the Free Port."""
+    b, home = n.balance, n.home
+    tides = int(n.cfg("input_stock_tides"))
+    need: dict[str, int] = {}
+    for _, bld in sorted(home.buildings.items()):
+        if bld.type not in FED:
+            continue
+        process = b.buildings[bld.type].process
+        for res, q in (process.inputs if process is not None else {}).items():
+            need[res] = need.get(res, 0) + q * tides
+    wants = n.memory.setdefault("wants", {})
+    for res, q in sorted(need.items()):
+        have = home.storage.get(res, 0)
+        if have < q // 2:
+            wants[res] = max(int(wants.get(res, 0)), q - have)
+            n.reasons.append(f"want {res} for the refineries")
 
 
 def plan_colony_construction(n: Npc) -> None:
@@ -335,6 +415,13 @@ def _surplus(n: Npc) -> dict[str, int]:
     frac = fp(n.cfg("sell_surplus_fraction"))
     if n.archetype == "trader":
         frac = mul(frac, fp(0.8))
+    # What our own refineries make is for sale, past a small reserve: a toolmaker that
+    # kept half its warehouse in tools sold none (trade assessment 2026-12-05).
+    made: set[str] = set()
+    for _, bld in sorted(home.buildings.items()):
+        process = b.buildings[bld.type].process
+        if bld.type in REFINERIES and bld.type != "sawmill" and process is not None:
+            made |= set(process.outputs)
     out: dict[str, int] = {}
     for res, have in sorted(home.storage.items()):
         if have <= 0:
@@ -343,6 +430,8 @@ def _surplus(n: Npc) -> dict[str, int]:
             keep = food_demand(n.world, b, home) * reserve_tides
         elif res in n.memory.get("wants", {}):
             continue
+        elif res in made:
+            keep = fp(n.cfg("made_goods_reserve"))
         elif res in CONSTRUCTION_GOODS:
             keep = max(keep_goods, mul(cap, frac))
         else:
@@ -367,6 +456,36 @@ def _fit(goods: dict[str, int], room: int) -> dict[str, int]:
 
 def _goods_order(goods: dict[str, int]) -> dict[str, float]:
     return {r: _units(q) for r, q in sorted(goods.items()) if q > 0}
+
+
+def _best_port(n: Npc, sell: dict[str, int], wants: dict[str, int]) -> Island | None:
+    """The Free Port to sail to: the nearest, unless one a little farther has captains
+    bidding for our cargo or offering what we want (every Free Port's book is public)."""
+    w = n.world
+    near = _nearest_free_port(w, n.home)
+    if near is None:
+        return None
+    reach = distance(near.hex, n.home.hex) + int(n.cfg("port_detour"))
+    best, best_score = near, 0
+    for port in sorted(w.free_ports(), key=lambda p: p.id):
+        d = distance(port.hex, n.home.hex)
+        if d > reach:
+            continue
+        # Goods we left in storage there: worth fetching or selling.
+        score = sum(
+            mul(q, n.balance.base_value[r]) for r, q in w.storage_at(port, n.pid).items() if q >= Q
+        )
+        for _, o in sorted(w.market_orders.items()):
+            if o.port != port.id or o.player == n.pid:
+                continue
+            if o.side == "buy" and o.resource in sell:
+                score += mul(min(o.qty, sell[o.resource]), o.price)
+            elif o.side == "sell" and o.resource in wants:
+                score += mul(min(o.qty, wants[o.resource]), o.price)
+        score -= fp(10) * (d - distance(near.hex, n.home.hex))  # a little for the detour
+        if score > best_score:
+            best, best_score = port, score
+    return best
 
 
 def plan_trade(n: Npc) -> None:
@@ -399,6 +518,7 @@ def plan_trade(n: Npc) -> None:
         wants = n.memory.get("wants", {})
         appetite = mul(fp(n.cfg("min_trip_cargo")), max(Q, 2 * Q - n.vigor))
         if sum(sell.values()) >= appetite or (wants and n.player.bank_gold > fp(50)):
+            port = _best_port(n, sell, wants) or port
             if sell:
                 n.submit(
                     {"type": "load", "fleet": ship.id, "goods": _goods_order(sell)},
@@ -441,65 +561,104 @@ def plan_trade(n: Npc) -> None:
         _continue_freight(n, ship, trip)
 
 
-def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
+def _mine_at(n: Npc, port: Island, side: str, res: str | None = None) -> list[Any]:
+    return [
+        o
+        for _, o in sorted(n.world.market_orders.items())
+        if o.player == n.pid
+        and o.port == port.id
+        and o.side == side
+        and (res is None or o.resource == res)
+    ]
+
+
+def _ask(n: Npc, port: Island, res: str) -> int:
+    """What we ask for a good: near base value, a step lower for every visit it went
+    unsold, down to the Company's buying price (where the Company takes it)."""
     w, b = n.world, n.balance
+    c_buy, _ = company_prices(w, b, port.id, res)
+    streak = int(n.memory.get("asks", {}).get(res, 0))
+    mult = fp(n.cfg("ask_mult")) - streak * fp(n.cfg("ask_step"))
+    if n.traits.get("greed", 0) > fp(0.5):
+        mult += fp(0.1)
+    ask = mul(b.base_value[res], mult)
+    # At the floor, ask a little under the Company so a drift overnight can't strand it
+    # (the Company's order rests first, so the trade is still at its price).
+    return ask if ask > c_buy else mul(c_buy, fp(0.9))
+
+
+def _bid(n: Npc, port: Island, res: str) -> int:
+    """What we bid for a good we want: a little under base value, a step higher for
+    every visit it went unbought, up to the Company's selling price."""
+    w, b = n.world, n.balance
+    _, c_sell = company_prices(w, b, port.id, res)
+    streak = int(n.memory.get("bids", {}).get(res, 0))
+    mult = fp(n.cfg("bid_mult")) + streak * fp(n.cfg("bid_step"))
+    return min(c_sell, mul(b.base_value[res], mult))
+
+
+def _sell(n: Npc, port: Island, res: str, q: int, why: str) -> None:
+    n.submit(
+        {
+            "type": "post_order",
+            "port": port.id,
+            "side": "sell",
+            "resource": res,
+            "qty": _units((q // Q) * Q),
+            "price": _units(_ask(n, port, res)),
+        },
+        why,
+    )
+
+
+def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
+    """A visit to the Free Port, as a market maker (trade assessment 2026-12-05).
+
+    Step 0: withdraw what we left resting last visit (the price moves: an ask that went
+    unsold comes down, a bid that went unfilled goes up), offer the hold, bid for wants.
+    Step 1: offer what came back to our Free Port storage. Step 2: wait a Tide or two for
+    bids to fill, raising those still short a few times (so a visit ends with the goods,
+    from a captain if one offers them, else from the Company), then load what we bought.
+    Step 3: sail home. Offers stay resting while we're away, so captains who come later
+    can buy them.
+    """
+    w = n.world
     port = w.islands[trip["port"]]
     step = int(trip.get("step", 0))
+    wants = {**trip.get("wants", {}), **n.memory.get("wants", {})}
+    store = w.storage_at(port, n.pid)
     if step == 0:
-        greedy = n.traits.get("greed", 0) > fp(0.5)
+        asks = n.memory.setdefault("asks", {})
+        for res in sorted({o.resource for o in _mine_at(n, port, "sell")} | set(ship.cargo)):
+            left = bool(_mine_at(n, port, "sell", res)) or store.get(res, 0) >= Q
+            asks[res] = int(asks.get(res, 0)) + 1 if left else 0
+        for o in _mine_at(n, port, "sell"):
+            n.submit({"type": "cancel_order", "order": o.id}, f"reprice {o.resource}")
         for res, q in sorted(ship.cargo.items()):
-            if q < Q:
-                continue
-            c_buy, _ = company_prices(w, b, port.id, res)
-            ask = (
-                max(c_buy, mul(b.base_value[res], fp(n.cfg("sell_price_mult"))))
-                if greedy
-                else c_buy
-            )
-            n.submit(
-                {
-                    "type": "post_order",
-                    "port": port.id,
-                    "side": "sell",
-                    "resource": res,
-                    "qty": _units((q // Q) * Q),
-                    "price": _units(ask),
-                },
-                f"sell {res}",
-            )
-        _post_buys(n, port, trip)
-        trip.update(step=1, since=w.tide)
+            if q >= Q and res not in wants:
+                _sell(n, port, res, sellable_at(w, port, n.pid, res), f"offer {res}")
+        _post_buys(n, port, {"wants": wants})
+        trip.update(step=1, since=w.tide, raises=0)
         return
-    mine = [o for o in w.market_orders.values() if o.player == n.pid and o.port == port.id]
     if step == 1:
-        if mine and w.tide - int(trip["since"]) < 2:
-            return  # give our asks a little time
-        for o in mine:
-            n.submit({"type": "cancel_order", "order": o.id}, "withdraw unsold asks")
+        for res, q in sorted(store.items()):
+            if q >= Q and res not in wants:
+                _sell(n, port, res, q, f"offer {res} from the Free Port store")
         trip["step"] = 2
         return
     if step == 2:
-        # Dump what didn't sell (to the Company, at its price) and load what we bought.
-        store = w.storage_at(port, n.pid)
-        wants = trip.get("wants", {})
-        for res, q in sorted(store.items()):
-            if q < Q or res in wants:
-                continue
-            c_buy, _ = company_prices(w, b, port.id, res)
-            n.submit(
-                {
-                    "type": "post_order",
-                    "port": port.id,
-                    "side": "sell",
-                    "resource": res,
-                    "qty": _units((q // Q) * Q),
-                    "price": _units(c_buy),
-                },
-                f"dump {res}",
-            )
-        bought = {r: q for r, q in store.items() if r in wants and q >= Q}
-        room = ords.cargo_capacity(ship, b) - ship.cargo_used()
-        load = _fit({r: (q // Q) * Q for r, q in bought.items()}, room)
+        waiting = any(
+            store.get(r, 0) < want for r, want in wants.items() if _mine_at(n, port, "buy", r)
+        )
+        if waiting and w.tide - int(trip["since"]) < int(n.cfg("market_wait")):
+            return  # give our bids a little time
+        if waiting and int(trip.get("raises", 0)) < int(n.cfg("market_raises")):
+            _post_buys(n, port, {"wants": wants})  # still short: bid higher and wait again
+            trip.update(raises=int(trip.get("raises", 0)) + 1, since=w.tide)
+            return
+        bought = {r: (q // Q) * Q for r, q in store.items() if r in wants and q >= Q}
+        room = ords.cargo_capacity(ship, n.balance) - ship.cargo_used()
+        load = _fit(bought, room)
         if load:
             n.submit(
                 {"type": "load", "fleet": ship.id, "goods": _goods_order(load)}, "load purchases"
@@ -512,15 +671,29 @@ def _at_port(n: Npc, ship: Fleet, trip: dict[str, Any]) -> None:
 
 
 def _post_buys(n: Npc, port: Island, trip: dict[str, Any]) -> None:
-    w, b = n.world, n.balance
+    """Bid for what we want, minus what already waits in our Free Port storage. Every
+    time we bid again for a good still wanted, the bid goes up (a bid still resting is
+    withdrawn first); a good no longer wanted starts again from the bottom."""
+    w = n.world
     wants: dict[str, int] = trip.get("wants", {})
+    bids = n.memory.setdefault("bids", {})
+    store = w.storage_at(port, n.pid)
     budget = mul(n.player.bank_gold, fp(0.7))
+    for res in sorted(set(bids) - set(wants)):
+        bids.pop(res, None)
     for res, q in sorted(wants.items()):
-        _, c_sell = company_prices(w, b, port.id, res)
-        price = min(c_sell, mul(b.base_value[res], fp(n.cfg("buy_price_mult"))))
-        if price <= 0:
+        resting = _mine_at(n, port, "buy", res)
+        if res in bids:
+            bids[res] = int(bids[res]) + 1  # still wanted since we last bid: bid higher
+        else:
+            bids[res] = 0
+        for o in resting:
+            n.submit({"type": "cancel_order", "order": o.id}, f"raise the bid for {res}")
+        need = q - store.get(res, 0)
+        price = _bid(n, port, res)
+        if need < Q or price <= 0:
             continue
-        units = min((q + Q - 1) // Q, (budget * Q // price) // Q)
+        units = min((need + Q - 1) // Q, (budget * Q // price) // Q)
         if units <= 0:
             continue
         if n.submit(
@@ -532,7 +705,7 @@ def _post_buys(n: Npc, port: Island, trip: dict[str, Any]) -> None:
                 "qty": units,
                 "price": _units(price),
             },
-            f"buy {res} for construction",
+            f"bid for {res} at {price / Q:.1f}",
         ):
             budget -= mul(fp(units), price)
 
@@ -669,6 +842,7 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
 
     remember(n)
     plan_construction(n)
+    _input_wants(n)
     plan_colony_construction(n)
     plan_politics(n)
     plan_military(n)

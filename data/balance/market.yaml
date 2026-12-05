@@ -8,6 +8,13 @@ mainland_company:
   buy_mult: 0.6                # ...and buys at 60%
   spice_buy_mult: 0.9          # Spice is bought at 90%, with no volume cap
   volume_per_tide: 200         # units per good per port per Tide, each way
+  # Refined and military goods: the Company sells few and dear, so the captains who make
+  # them have buyers (trade assessment 2026-12-05: the Company was 97% of all trade).
+  scarce:
+    iron:   {sell_mult: 2.0, volume: 15}
+    tools:  {sell_mult: 2.0, volume: 8}
+    arms:   {sell_mult: 2.0, volume: 6}
+    cannon: {sell_mult: 2.5, volume: 2}
   drift_step: 0.05             # price moves this much after a Tide with Company trades
   drift_decay: 0.02            # and drifts back toward 1.0 this much per Tide
   drift_min: 0.8

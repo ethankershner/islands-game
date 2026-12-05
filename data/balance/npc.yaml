@@ -61,10 +61,19 @@ colonize:                        # NPC expansion (npc/colonize.py)
 planner:
   food_reserve_tides: 6          # keep this many Tides of food at home
   goods_reserve: 60              # keep this much of each construction good at home
+  made_goods_reserve: 25         # ...but sell what our own refineries make above this
   sell_surplus_fraction: 0.5     # sell goods above this fraction of storage capacity
   min_trip_cargo: 30             # don't sail to market with less than this to sell or buy
-  buy_price_mult: 1.8            # highest price an NPC pays, x base value (the Company's top price: 1.5 x drift 1.2)
-  sell_price_mult: 0.9           # NPC asks this x base value at a Free Port (Company buys at 0.6)
+  # NPCs make markets at Free Ports (trade assessment 2026-12-05): offers and bids rest
+  # near base value, and move toward the Company's prices one step per visit unfilled.
+  ask_mult: 1.05                 # first ask, x base value...
+  ask_step: 0.1                  # ...lowered this much per visit unsold, to the Company's 60%
+  bid_mult: 0.95                 # first bid, x base value...
+  bid_step: 0.25                 # ...raised this much per visit unfilled, to the Company's price
+  port_detour: 8                 # sail up to this much farther than the nearest Free Port for a better market
+  market_wait: 2                 # Tides to wait at port for bids to fill...
+  market_raises: 3               # ...then raise a bid still short this many times, a Tide apart
+  input_stock_tides: 5           # keep this many Tides of a refinery's inputs; buy the rest
   sell_floor_mult: 0.6           # never sell below this
   bank_keep_treasury: 400        # deposit treasury gold above this (needs a Counting House)
   trader_arbitrage_min_margin: 0.15

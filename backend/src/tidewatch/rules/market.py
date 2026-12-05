@@ -7,7 +7,10 @@
   the order that was resting first.
 - The Mainland Company is injected at every Free Port each Tide as a resting buyer and
   seller with limited volume. It is the economy's price floor/ceiling and its main
-  source and sink of gold.
+  source and sink of gold. It sells refined and military goods (``scarce``) dear and
+  few, so captains who make them have buyers: a safety valve, not the market.
+- Parties at war never trade with each other, nor at a port whose owner is at war with
+  either of them. Members of one faction pay half the seller's fee.
 """
 
 from __future__ import annotations
@@ -62,8 +65,15 @@ def company_prices(world: World, balance: Balance, port: int, res: str) -> tuple
     drift = world.company_drift.get(key(port, res), Q)
     buy_mult = fp(mc["spice_buy_mult"]) if res == "spice" else fp(mc["buy_mult"])
     buy = mul(mul(base, buy_mult), drift)
-    sell = mul(mul(base, fp(mc["sell_mult"])), drift)
+    scarce = mc.get("scarce", {}).get(res, {})
+    sell = mul(mul(base, fp(scarce.get("sell_mult", mc["sell_mult"]))), drift)
     return buy, sell
+
+
+def company_volume(balance: Balance, res: str) -> int:
+    """Units of a good the Company sells at each Free Port per Tide (fixed point)."""
+    mc = balance.market["mainland_company"]
+    return fp(mc.get("scarce", {}).get(res, {}).get("volume", mc["volume_per_tide"]))
 
 
 def post_order(
@@ -144,7 +154,8 @@ def _company_orders(world: World, balance: Balance) -> list[MarketOrder]:
         for res in balance.resources:
             buy, sell = company_prices(world, balance, port.id, res)
             n += 1
-            orders.append(MarketOrder(-n, port.id, COMPANY, "sell", res, volume, sell, -1, 10**9))
+            sold = company_volume(balance, res)
+            orders.append(MarketOrder(-n, port.id, COMPANY, "sell", res, sold, sell, -1, 10**9))
             n += 1
             qty = unlimited if res == "spice" else volume
             orders.append(MarketOrder(-n, port.id, COMPANY, "buy", res, qty, buy, -1, 10**9))
@@ -156,6 +167,27 @@ def _receive_room(world: World, balance: Balance, port: Island, pid: int, res: s
     if port.owner == pid:
         return max(0, storage_cap(port, balance) - port.storage.get(res, 0))
     return 10**15
+
+
+def can_trade(world: World, port: Island, a: int, b: int) -> bool:
+    """No trade between parties at war, nor at a port whose owner is at war with either."""
+    from tidewatch.rules.diplomacy import at_war
+
+    if a != COMPANY and b != COMPANY and at_war(world, a, b):
+        return False
+    owner = port.owner
+    return owner is None or not any(p != COMPANY and at_war(world, owner, p) for p in (a, b))
+
+
+def same_faction(world: World, a: int, b: int) -> bool:
+    pa, pb = world.players.get(a), world.players.get(b)
+    return (
+        pa is not None
+        and pb is not None
+        and pa.faction is not None
+        and pa.faction == pb.faction
+        and pa.faction in world.factions
+    )
 
 
 def clear(world: World, balance: Balance, tide: int, log: EventLog) -> ClearResult:
@@ -188,6 +220,8 @@ def clear(world: World, balance: Balance, tide: int, log: EventLog) -> ClearResu
                 if s.price > b.price:
                     break
                 if b.player == COMPANY and s.player == COMPANY:
+                    continue
+                if not can_trade(world, port, b.player, s.player):
                     continue
                 price = b.price if (b.created_tide, b.id) < (s.created_tide, s.id) else s.price
                 q = min(b.qty, s.qty)
@@ -257,6 +291,8 @@ def _execute(
         s.escrow -= q
         rate = fee_rate
         inf = world.players[s.player].infamy if s.player in world.players else 0
+        if b.player != COMPANY and same_faction(world, b.player, s.player):
+            rate //= 2  # trade within a faction (docs/05 5.6)
         if inf >= fp(50):
             rate += fp(0.02)  # infamous sellers pay more (docs/08 8.5)
         fee = mul(value, rate)

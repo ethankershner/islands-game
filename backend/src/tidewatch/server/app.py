@@ -618,6 +618,12 @@ def create_app(
         def observer_prices(resource: str) -> dict[str, Any]:
             return {"resource": resource, "ports": _price_rows(game.load(), resource, None)}
 
+        @app.get("/api/observer/trade")
+        def observer_trade(tides: int = 50) -> dict[str, Any]:
+            from tidewatch.rules import tradelog
+
+            return tradelog.summary(game.load(), max(1, min(tides, tradelog.KEEP)))
+
     sd = Path(static_dir) if static_dir else None
     if sd is not None and (sd / "index.html").exists():
         app.mount("/assets", StaticFiles(directory=sd / "assets"), name="assets")

@@ -37,20 +37,24 @@ if TYPE_CHECKING:
     from tidewatch.npc.planner import Npc
 
 WARLIKE = ("warlord", "corsair")
-# What an NPC gives up first to fit a Barracks in wartime.
+# What an NPC gives up first to fit a Barracks in wartime. The iron chain goes last: an
+# ore island's smelter is what others trade with it for (trade assessment 2026-12-05).
 SACRIFICE_ORDER = (
     "market",
-    "weavery",
     "warehouse",
-    "smelter",
+    "watchtower",
     "resin_tapper",
     "hemp_field",
-    "sawmill",
-    "mine",
-    "quarry",
-    "lumber_camp",
+    "weavery",
     "spice_grove",
-    "watchtower",
+    "sawmill",
+    "lumber_camp",
+    "quarry",
+    "armory",
+    "foundry",
+    "mine",
+    "workshop",
+    "smelter",
 )
 MIN_WARSHIP_GUNS = 4
 SCOUT_RANGE = 14

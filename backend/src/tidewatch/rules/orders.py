@@ -858,6 +858,13 @@ def _validate_fleet_order(
     if fleet.docked_island is None:
         return ["the fleet must be docked at a port"]
     island = world.islands[fleet.docked_island]
+    if island.flags.get("blockade_tides", 0) > 0:
+        from tidewatch.rules.blockade import blockaders
+        from tidewatch.rules.diplomacy import party_of
+
+        ships = blockaders(world, island)
+        if ships and not any(party_of(world, f.owner) == party_of(world, pid) for f in ships):
+            return [f"{island.name} is blockaded: no goods move through its harbour"]
     if not is_storage_port(island, pid):
         return [f"you cannot keep goods at {island.name}"]
     return []

@@ -29,6 +29,7 @@ from tidewatch.rules import (
     market,
     politics,
     raids,
+    tradelog,
 )
 from tidewatch.rules import construction as con
 from tidewatch.rules import orders as ords
@@ -1059,6 +1060,7 @@ def run_tide(
     for number, _name in PHASES:
         PHASE_FUNCS[number](ctx)
     world.tide = ctx.tide
+    tradelog.record(world, ctx.tide, ctx.market_result, ctx.production)
     world.messages = [m for m in world.messages if world.tide - int(m["tide"]) <= 30]
     check_invariants(world)
     if stats is not None:
