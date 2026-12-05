@@ -24,7 +24,18 @@ export interface MapIsland {
 
 export interface WorldMap {
   radius: number;
+  /** Hexes this captain has charted (null for the full, unfiltered map). */
+  charted: Hex[] | null;
   islands: MapIsland[];
+}
+
+export interface Project {
+  kind: "build" | "upgrade" | "demolish" | "hall_upgrade";
+  target: string;
+  building_id: number | null;
+  level: number;
+  remaining: number;
+  started: boolean;
 }
 
 export interface OwnIsland {
@@ -44,6 +55,7 @@ export interface OwnIsland {
   buildings: { id: number; type: string; level: number; workers: number }[];
   build_queue: string[];
   ship_queue: string[];
+  projects: Project[];
   deposits: Record<string, string>;
 }
 
@@ -217,7 +229,7 @@ const post = <T>(path: string, body?: unknown) =>
 
 export const api = {
   world: () => req<WorldInfo>("/world"),
-  map: () => req<WorldMap>("/map"),
+  map: (pid?: number) => req<WorldMap>(`/map${pid === undefined ? "" : `?player=${pid}`}`),
   rules: () => req<Rules>("/rules"),
   captains: () => req<Captain[]>("/captains"),
   view: (pid: number) => req<PlayerView>(`/players/${pid}/view`),

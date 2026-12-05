@@ -1,6 +1,6 @@
 # Tidewatch web client (M5)
 
-TypeScript + React, with a Canvas 2D hex chart. It talks only to the HTTP API in
+TypeScript + React. An illustrated island view (SVG) and a painted sea chart (Canvas 2D), all drawn from code. It talks only to the HTTP API in
 `backend/src/tidewatch/server/app.py`, which applies fog of war on the server.
 
 ## Play locally
@@ -19,15 +19,17 @@ For client development, run `npm run dev` (Vite on :5173, proxying `/api` to :80
 ## What works
 
 - Pick a captain (local play, no accounts yet).
-- **Chart:** pan, wheel or pinch zoom, tap to select. Shows your islands, rivals' colours, Free Ports, your fleets, planned courses, and sightings, which fade with age (solid = Full report, ring = Sighting, dashed "?" = Glimpse).
-- **Island:** stats, storage and buildings; build, upgrade, Upgrade Hall, lay a keel, deposit and withdraw.
+- **Your island** (the opening view): the island drawn large, with the Governor's Hall in the middle and a plot for every building slot. Tap the Hall to upgrade it, a building to see what it does and upgrade it, a building site to see how long is left, or a free plot to pick a building from illustrated cards. Ships in harbour sit at the jetty; tap one to give it orders.
+- **Sea chart:** opens on your home waters. Only charted waters are drawn; the rest is parchment until a fleet sails there (Free Ports are on every chart). **Home waters** and **All I know** frame the chart. Pan, wheel or pinch zoom, tap to select. Shows island coastlines, rivals' flags, Free Ports with lighthouses, your ships (gold pennants), planned courses as dotted trails ending in an X, and sightings: dark ships for Full and Sighting reports, a fog puff with "?" for a Glimpse, fading with age. The hex grid appears only while you choose where to sail.
+- **Island panel:** stats, storehouse and deposits; lay a keel, and move gold between the island treasury and your Bank.
 - **Fleets:** set a course by tapping the chart (an islet you can't dock at gets the sea beside it), hold, and load or unload at home.
 - **The Exchange:** prices at ports; tap a good to post a sell or buy order, and see what you hold there and your open orders.
 - **Orders** (pending, with cancel), the **Dispatch** (with a first-week checklist and faction invitations you can accept), the **Intel Ledger**, and **Messages**.
-- A phone layout (chart over a bottom panel) and light and dark themes.
+- A phone layout (island or chart over a bottom panel). One light theme; fonts are Pirata One, IM Fell English SC and Alegreya Sans from Google Fonts, with serif fallbacks offline.
 
 ## Not yet
 
 - Factions, diplomacy and treaties, war orders (raid, patrol), and intel share and forge.
 - Generated API types (OpenAPI to TypeScript).
+- Choosing which plot a new building goes on (the server doesn't store plot positions; the scene places buildings by id).
 - PixiJS, the PWA, and push notifications.

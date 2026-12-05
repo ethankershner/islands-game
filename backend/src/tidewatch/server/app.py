@@ -26,7 +26,7 @@ from tidewatch.balance import Balance, load_balance
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
 from tidewatch.model import World
-from tidewatch.rules import intel
+from tidewatch.rules import charting, intel
 from tidewatch.rules import orders as ords
 
 
@@ -165,11 +165,20 @@ def create_app(
         }
 
     @app.get("/api/map")
-    def world_map() -> dict[str, Any]:
-        """Public geography: every island within the Storm Wall, and who owns it."""
+    def world_map(player: int | None = None) -> dict[str, Any]:
+        """Geography: the islands within the Storm Wall, and who owns them.
+
+        With ?player=, only the waters that captain has charted, plus the charted hexes,
+        so the client can leave the rest of the world blank.
+        """
         w = game.load()
+        known: set[tuple[int, int]] | None = None
+        if player is not None:
+            _player(w, player)
+            known = charting.charted(w, game.balance, player)
         return {
             "radius": w.radius,
+            "charted": None if known is None else [list(h) for h in sorted(known)],
             "islands": [
                 {
                     "id": i.id,
@@ -183,6 +192,7 @@ def create_app(
                     "settled": i.settled,
                 }
                 for _, i in sorted(w.islands.items())
+                if known is None or i.hex in known
             ],
         }
 

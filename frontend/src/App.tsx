@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Dispatch, type Order, type PlayerView, type Rules, type WorldInfo, type WorldMap } from "./api";
 import { type Hex, distance, key, neighbors } from "./hex";
-import { MapView } from "./MapView";
+import { IslandScene, type PlotSel } from "./IslandScene";
+import { type Fit, MapView } from "./MapView";
 import { DispatchPanel, HerePanel, IntelPanel, MessagesPanel, OrdersPanel } from "./panels";
 
 type Tab = "dispatch" | "here" | "orders" | "intel" | "messages";
-const TABS: [Tab, string][] = [
-  ["dispatch", "Dispatch"],
-  ["here", "Chart"],
-  ["orders", "Orders"],
-  ["intel", "Intel"],
-  ["messages", "Messages"],
-];
+type Mode = "island" | "chart";
 const STORE_KEY = "tidewatch.player";
 
 function storedPlayer(): number | null {
@@ -32,6 +27,8 @@ function remember(pid: number | null) {
   }
 }
 
+const same = (a: Hex, b: Hex) => a[0] === b[0] && a[1] === b[1];
+
 export function App() {
   const [info, setInfo] = useState<WorldInfo | null>(null);
   const [map, setMap] = useState<WorldMap | null>(null);
@@ -40,19 +37,22 @@ export function App() {
   const [view, setView] = useState<PlayerView | null>(null);
   const [dispatch, setDispatch] = useState<Dispatch | null>(null);
   const [tab, setTab] = useState<Tab>("dispatch");
+  const [mode, setMode] = useState<Mode>("island");
+  const [shown, setShown] = useState<number | null>(null); // the island in the island view
+  const [plot, setPlot] = useState<PlotSel | null>(null);
   const [selected, setSelected] = useState<Hex | null>(null);
   const [fleet, setFleet] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [focus, setFocus] = useState<Hex | null>(null);
+  const [fit, setFit] = useState<Fit>({ n: 0, to: "local" });
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fatal, setFatal] = useState("");
 
   useEffect(() => {
-    Promise.all([api.world(), api.map(), api.rules()]).then(
-      ([w, m, r]) => {
+    Promise.all([api.world(), api.rules()]).then(
+      ([w, r]) => {
         setInfo(w);
-        setMap(m);
         setRules(r);
       },
       (e: Error) => setFatal(`Can't reach the game server (${e.message}). Is "tidewatch serve" running?`),
@@ -62,8 +62,9 @@ export function App() {
   const refresh = useCallback(async () => {
     if (pid === null) return;
     try {
-      const v = await api.view(pid);
+      const [v, m] = await Promise.all([api.view(pid), api.map(pid)]);
       setView(v);
+      setMap(m);
       setDispatch(v.tide > 0 ? await api.dispatch(pid).catch(() => null) : null);
     } catch (e) {
       setFatal((e as Error).message);
@@ -74,11 +75,14 @@ export function App() {
     refresh();
   }, [refresh]);
 
-  // Centre on home the first time a player's view arrives.
-  const homeHex = view?.islands[0]?.hex;
+  // Start on the home island, with the chart centred on it.
+  const home = view?.islands[0];
   useEffect(() => {
-    if (homeHex && !focus) setFocus(homeHex);
-  }, [homeHex, focus]);
+    if (!home) return;
+    setShown((s) => s ?? home.id);
+    setFocus((f) => f ?? home.hex);
+    setSelected((s) => s ?? home.hex);
+  }, [home]);
 
   const flash = (text: string, error = false) => {
     setNote({ text, error });
@@ -96,6 +100,24 @@ export function App() {
     }
     return res.ok;
   };
+  const submitAndRefresh = async (o: Order) => {
+    const ok = await submit(o);
+    if (ok) refresh();
+    return ok;
+  };
+
+  /** Go ashore on one of your islands. */
+  const goAshore = (id: number) => {
+    const isl = view?.islands.find((i) => i.id === id);
+    if (!isl) return;
+    setShown(id);
+    setSelected(isl.hex);
+    setFocus(isl.hex);
+    setPlot(null);
+    setMode("island");
+    setPicking(false);
+    setTab("here");
+  };
 
   const onSelect = (h: Hex) => {
     if (picking && fleet !== null && map) {
@@ -104,15 +126,20 @@ export function App() {
       setSelected(h);
       return;
     }
+    const own = view?.islands.find((i) => same(i.hex, h));
+    if (own) {
+      goAshore(own.id);
+      return;
+    }
     setSelected(h);
-    const here = view?.fleets.find((f) => f.hex[0] === h[0] && f.hex[1] === h[1]);
+    const here = view?.fleets.find((f) => same(f.hex, h));
     if (here) setFleet(here.id);
     setTab("here");
   };
 
   /** Dock at ports and own islands; for any other island, sail to the sea beside it. */
   const destination = (h: Hex, fid: number): Hex | { island: number } => {
-    const isl = map?.islands.find((i) => i.hex[0] === h[0] && i.hex[1] === h[1]);
+    const isl = map?.islands.find((i) => same(i.hex, h));
     if (!isl) return h;
     if (isl.free_port || isl.owner === pid) return { island: isl.id };
     const from = view?.fleets.find((f) => f.id === fid)?.hex ?? h;
@@ -134,7 +161,6 @@ export function App() {
       const r = await api.advance();
       flash(`Tide ${r.tide} has turned.`);
       setInfo((i) => (i ? { ...i, tide: r.tide } : i));
-      setMap(await api.map());
       await refresh();
       setTab("dispatch");
     } catch (e) {
@@ -145,12 +171,12 @@ export function App() {
   };
 
   if (fatal) return <div className="splash error">{fatal}</div>;
-  if (!info || !map || !rules) return <div className="splash">Reading the charts…</div>;
+  if (!info || !rules) return <div className="splash">Reading the charts…</div>;
 
   if (pid === null || !info.players.some((p) => p.id === pid)) {
     return (
       <div className="splash">
-        <h1>Tidewatch</h1>
+        <h1 className="logo">Tidewatch</h1>
         <p>Choose your captain (local play).</p>
         {info.players.length === 0 && <p className="muted">This world has no human captains.</p>}
         {info.players.map((p) => (
@@ -169,15 +195,27 @@ export function App() {
     );
   }
 
-  if (!view) return <div className="splash">Reading the charts…</div>;
+  if (!view || !map) return <div className="splash">Reading the charts…</div>;
+
+  const island = view.islands.find((i) => i.id === shown) ?? view.islands[0];
+  const docked = island ? view.fleets.filter((f) => f.docked_at === island.id) : [];
+  const tabs: [Tab, string][] = [
+    ["dispatch", "Dispatch"],
+    ["here", mode === "island" && island ? island.name : "Here"],
+    ["orders", "Orders"],
+    ["intel", "Intel"],
+    ["messages", "Letters"],
+  ];
 
   return (
     <div className="app">
       <header className="bar">
-        <strong>Tidewatch</strong>
-        <span className="muted">Tide {view.tide}</span>
-        <span className="gold" title="Bank gold">
-          Bank {view.player.bank_gold}
+        <strong className="logo">Tidewatch</strong>
+        <span className="pill" title="Tides turned so far">
+          Tide {view.tide}
+        </span>
+        <span className="pill gold" title="Your Bank gold (travels with you; each island also has a treasury)">
+          <span className="coin" aria-hidden="true" /> {view.player.bank_gold}
         </span>
         <span className="spacer" />
         {info.dev && (
@@ -186,6 +224,7 @@ export function App() {
           </button>
         )}
         <button
+          className="captain"
           onClick={() => {
             remember(null);
             setPid(null);
@@ -197,21 +236,73 @@ export function App() {
         </button>
       </header>
       <main className="body">
-        <div className="chart">
-          <MapView
-            radius={map.radius}
-            islands={map.islands}
-            me={pid}
-            fleets={view.fleets}
-            sightings={view.sightings}
-            pending={view.pending_orders}
-            tide={view.tide}
-            selected={selected}
-            selectedFleet={fleet}
-            picking={picking}
-            focus={focus}
-            onSelect={onSelect}
-          />
+        <div className={`stage stage-${mode}`}>
+          {mode === "island" && island ? (
+            <IslandScene
+              isl={island}
+              fleets={docked}
+              plot={plot}
+              selectedFleet={fleet}
+              onPlot={(p) => {
+                setPlot(p);
+                setSelected(island.hex);
+                setTab("here");
+              }}
+              onFleet={(id) => {
+                setFleet(id);
+                setPlot(null);
+                setSelected(island.hex);
+                setTab("here");
+              }}
+            />
+          ) : (
+            <MapView
+              radius={map.radius}
+              charted={map.charted}
+              islands={map.islands}
+              me={pid}
+              fleets={view.fleets}
+              sightings={view.sightings}
+              pending={view.pending_orders}
+              tide={view.tide}
+              selected={selected}
+              selectedFleet={fleet}
+              picking={picking}
+              focus={focus}
+              fit={fit}
+              onSelect={onSelect}
+            />
+          )}
+          <div className="switcher" role="tablist" aria-label="View">
+            {view.islands.map((i) => (
+              <button
+                key={i.id}
+                role="tab"
+                aria-selected={mode === "island" && island?.id === i.id}
+                className={mode === "island" && island?.id === i.id ? "on" : ""}
+                onClick={() => goAshore(i.id)}
+              >
+                {i.name}
+              </button>
+            ))}
+            <button
+              role="tab"
+              aria-selected={mode === "chart"}
+              className={mode === "chart" ? "on" : ""}
+              onClick={() => {
+                setMode("chart");
+                if (island) setFocus(island.hex);
+              }}
+            >
+              Sea chart
+            </button>
+          </div>
+          {mode === "chart" && !picking && (
+            <div className="zoomer">
+              <button onClick={() => setFit((f) => ({ n: f.n + 1, to: "local" }))}>Home waters</button>
+              <button onClick={() => setFit((f) => ({ n: f.n + 1, to: "world" }))}>All I know</button>
+            </div>
+          )}
           {picking && (
             <div className="hint">
               Tap where to sail. <button onClick={() => setPicking(false)}>Cancel</button>
@@ -221,7 +312,7 @@ export function App() {
         </div>
         <aside className="panel">
           <nav className="tabs" role="tablist">
-            {TABS.map(([t, label]) => (
+            {tabs.map(([t, label]) => (
               <button
                 key={t}
                 role="tab"
@@ -241,18 +332,9 @@ export function App() {
               <DispatchPanel
                 dispatch={dispatch}
                 view={view}
-                submit={async (o) => {
-                  const ok = await submit(o);
-                  if (ok) refresh();
-                  return ok;
-                }}
+                submit={submitAndRefresh}
                 onHome={() => {
-                  const h = view.islands[0]?.hex;
-                  if (h) {
-                    setFocus(h);
-                    setSelected(h);
-                    setTab("here");
-                  }
+                  if (home) goAshore(home.id);
                 }}
               />
             )}
@@ -267,13 +349,12 @@ export function App() {
                 onSelectFleet={setFleet}
                 onCourse={(id) => {
                   setFleet(id);
+                  setMode("chart");
                   setPicking(true);
                 }}
-                submit={async (o) => {
-                  const ok = await submit(o);
-                  if (ok) refresh();
-                  return ok;
-                }}
+                submit={submitAndRefresh}
+                plot={plot}
+                onPlot={setPlot}
               />
             )}
             {tab === "orders" && <OrdersPanel view={view} map={map.islands} onCancel={cancel} />}
@@ -282,6 +363,7 @@ export function App() {
                 pid={pid}
                 tide={view.tide}
                 onFocus={(h) => {
+                  setMode("chart");
                   setFocus(h);
                   setSelected(h);
                 }}

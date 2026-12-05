@@ -148,6 +148,18 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
                     describe(p) + (f" ({p.remaining} Tides left)" if p.started else " (waiting)")
                     for p in isl.ship_queue
                 ],
+                # The same queue, structured, for the client's island scene.
+                "projects": [
+                    {
+                        "kind": p.kind,
+                        "target": p.target,
+                        "building_id": p.building_id,
+                        "level": p.level,
+                        "remaining": p.remaining,
+                        "started": p.started,
+                    }
+                    for p in isl.build_queue
+                ],
             }
         )
     fleets = []

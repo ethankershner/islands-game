@@ -106,3 +106,20 @@ def test_invites_are_offered_once_and_shown(tmp_path: Path) -> None:
     store.save_world(tmp_path, w)
     v = TestClient(create_app(tmp_path)).get(f"/api/players/{pid}/view").json()
     assert v["invites"][0]["faction"] == fac.id
+
+
+def test_build_projects_are_structured_for_the_island_scene(tmp_path: Path) -> None:
+    cl, a, _ = _client(tmp_path)
+    home = cl.get(f"/api/players/{a}/view").json()["islands"][0]
+    assert home["projects"] == []
+    cl.post(
+        f"/api/players/{a}/orders",
+        json={"order": {"type": "build", "island": home["id"], "building": "sawmill"}},
+    )
+    cl.post("/api/dev/advance")
+    after = cl.get(f"/api/players/{a}/view").json()["islands"][0]
+    built = {b["type"] for b in after["buildings"]}
+    queued = [p for p in after["projects"] if p["target"] == "sawmill"]
+    assert "sawmill" in built or (
+        queued and queued[0]["kind"] == "build" and queued[0]["building_id"]
+    )

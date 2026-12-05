@@ -3,6 +3,12 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: charted waters (client redesign)
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `charting` block (`intel.yaml`) | (new) | home waters 5, other islands 3, fleet sight +1, Free Ports 1 | Design feedback on the run-004 client: the whole-world chart was overwhelming. Players now see their own corner first and chart the rest by sailing. Client only; no effect on NPCs or the simulation. |
+
 ## 2026-11-28: M2 first tuning pass
 
 | Change | Was | Now | Why (run) |

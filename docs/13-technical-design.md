@@ -68,6 +68,8 @@ Why Python for the backend:
 - The API is built with FastAPI (`tidewatch serve`).
 - The first client uses React and **Canvas 2D** rather than PixiJS. Canvas 2D is enough for a 2,400-hex chart, and PixiJS can come later if needed.
 - Client types are hand-written in `frontend/src/api.ts` until OpenAPI generation is set up.
+- **Art direction (client redesign):** a sunny painted sea, carved wood and parchment, in the spirit of cartoon pirate games but with all-original art. Everything is drawn from code (`frontend/src/art.ts`, `buildings.tsx`); there are no image assets. Islands are wobbly coastlines seeded by island id, so each looks the same on the chart and in the island view.
+- **Focus on home:** the client opens on the player's island (an SVG scene with one plot per building slot), not the world map. The sea chart opens on home waters, and only **charted waters** are drawn; the rest is blank parchment. The server keeps each human captain's charted hexes (`rules/charting.py`, radii in `intel.yaml` `charting`) and `/api/map?player=` returns only those islands. Charting is presentation only: it never hides a sighting.
 
 ### Repository layout
 

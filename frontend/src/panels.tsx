@@ -17,7 +17,10 @@ import {
   describeOrder,
   units,
 } from "./api";
+import { title } from "./art";
+import { BuildingIcon } from "./buildings";
 import type { Hex } from "./hex";
+import type { PlotSel } from "./IslandScene";
 
 export type Submit = (order: Order) => Promise<boolean>;
 
@@ -186,31 +189,195 @@ function shortfall(isl: OwnIsland, cost: Record<string, string>): string[] {
   return out;
 }
 
-function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; submit: Submit }) {
-  const [building, setBuilding] = useState("");
+const CATEGORY_TITLES: [string, string][] = [
+  ["housing", "Homes"],
+  ["food", "Food"],
+  ["raw", "Raw goods"],
+  ["refined", "Workshops"],
+  ["infrastructure", "Trade & harbour"],
+  ["military", "Defence"],
+];
+
+/** Cards of everything that can go on a free plot, with pictures. */
+function BuildPicker({ isl, rules, submit, onDone }: { isl: OwnIsland; rules: Rules; submit: Submit; onDone: () => void }) {
+  const [pick, setPick] = useState("");
+  const options = Object.entries(rules.buildings).filter(([, d]) => !d.deposit || d.deposit in isl.deposits);
+  const chosen = pick ? rules.buildings[pick] : null;
+  return (
+    <div className="picker">
+      {chosen && (
+        <div className="card chosen">
+          <div className="chosen-head">
+            <BuildingIcon type={pick} size={64} />
+            <div>
+              <h3>{title(pick)}</h3>
+              <p>{chosen.does}</p>
+              <p className="muted">
+                {costText(chosen.cost)} · {chosen.build_time} Tides
+                {chosen.workers ? ` · ${chosen.workers} workers` : ""}
+              </p>
+            </div>
+          </div>
+          {shortfall(isl, chosen.cost).length > 0 && (
+            <p className="error">Short of {shortfall(isl, chosen.cost).join(", ")} right now; it waits in the queue until you have them.</p>
+          )}
+          <div className="row">
+            <button
+              className="primary"
+              onClick={() =>
+                submit({ type: "build", island: isl.id, building: pick }).then((ok) => {
+                  if (ok) {
+                    setPick("");
+                    onDone();
+                  }
+                })
+              }
+            >
+              Build here
+            </button>
+            <button onClick={() => setPick("")}>Back</button>
+          </div>
+        </div>
+      )}
+      {!chosen &&
+        CATEGORY_TITLES.map(([cat, heading]) => {
+          const here = options.filter(([, d]) => d.category === cat);
+          if (!here.length) return null;
+          return (
+            <section key={cat}>
+              <h4>{heading}</h4>
+              <div className="cards">
+                {here.map(([k, d]) => {
+                  const short = shortfall(isl, d.cost);
+                  return (
+                    <button key={k} className={`buildcard${short.length ? " short" : ""}`} onClick={() => setPick(k)}>
+                      <BuildingIcon type={k} size={52} />
+                      <span className="bc-name">{title(k)}</span>
+                      <span className="bc-cost">{costText(d.cost)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      {!chosen && <p className="muted">Faded cards cost more than {isl.name} has in store. Buildings needing a deposit you lack aren't shown.</p>}
+    </div>
+  );
+}
+
+function IslandPanel({
+  isl,
+  rules,
+  submit,
+  plot,
+  onPlot,
+}: {
+  isl: OwnIsland;
+  rules: Rules;
+  submit: Submit;
+  plot: PlotSel | null;
+  onPlot: (p: PlotSel | null) => void;
+}) {
   const [ship, setShip] = useState("");
   const [gold, setGold] = useState("100");
   const stored = Object.entries(isl.storage);
+  const [used, total] = isl.slots.split("/").map(Number);
+  const building = plot?.kind === "building" ? isl.buildings.find((b) => b.id === plot.id) : undefined;
+  const site = plot?.kind === "site" ? isl.projects.find((p) => p.kind === "build" && p.building_id === plot.id) : undefined;
+  const upgrading = building && isl.projects.find((p) => p.kind === "upgrade" && p.building_id === building.id);
+  const hallUp = isl.projects.find((p) => p.kind === "hall_upgrade");
   return (
-    <div className="card">
-      <h3>
-        {isl.name} <span className="muted">Hall {isl.hall_level}</span>
-      </h3>
+    <div>
+      <h2>
+        {isl.name} <span className="muted">· Hall {isl.hall_level}</span>
+      </h2>
       <div className="stats">
-        <Stat label="Pop" value={`${isl.pop}/${isl.housing_cap}`} />
-        <Stat label="Happy" value={isl.happiness} />
-        <Stat label="Gold" value={isl.treasury} />
-        <Stat label="Slots" value={isl.slots} />
+        <Stat label="People" value={`${isl.pop}/${isl.housing_cap}`} />
+        <Stat label="Happiness" value={isl.happiness} />
+        <Stat label="Treasury" value={isl.treasury} />
+        <Stat label="Plots" value={`${used}/${total}`} />
       </div>
-      {stored.length > 0 && (
-        <p className="goods">
-          {stored.map(([r, q]) => (
-            <span key={r} className="chip">
-              {r} {q}
-            </span>
-          ))}
-        </p>
+
+      {plot === null && (
+        <div className="card">
+          <p>Tap the Hall, a building or a free plot on the island.</p>
+          {used < total && (
+            <button className="primary" onClick={() => onPlot({ kind: "empty", index: 0 })}>
+              Build on a free plot
+            </button>
+          )}
+        </div>
       )}
+      {plot?.kind === "hall" && (
+        <div className="card">
+          <div className="chosen-head">
+            <BuildingIcon type="hall" size={64} />
+            <div>
+              <h3>Governor's Hall · level {isl.hall_level}</h3>
+              <p>The seat of the island. A higher Hall adds plots, housing and storage.</p>
+            </div>
+          </div>
+          {hallUp ? (
+            <p className="muted">Upgrading to level {hallUp.level}: {hallUp.started ? `${hallUp.remaining} Tides left` : "waiting in the queue"}.</p>
+          ) : (
+            <button className="primary" onClick={() => submit({ type: "upgrade_hall", island: isl.id })}>
+              Upgrade the Hall
+            </button>
+          )}
+        </div>
+      )}
+      {building && (
+        <div className="card">
+          <div className="chosen-head">
+            <BuildingIcon type={building.type} size={64} />
+            <div>
+              <h3>
+                {title(building.type)} · level {building.level}
+              </h3>
+              <p>{rules.buildings[building.type]?.does}</p>
+              {(rules.buildings[building.type]?.workers ?? 0) > 0 && (
+                <p className="muted">{building.workers ? `${building.workers} workers` : "Staffed next Tide"}</p>
+              )}
+            </div>
+          </div>
+          {upgrading ? (
+            <p className="muted">
+              Upgrading to level {upgrading.level}: {upgrading.started ? `${upgrading.remaining} Tides left` : "waiting in the queue"}.
+            </p>
+          ) : (
+            <button onClick={() => submit({ type: "upgrade", island: isl.id, building_id: building.id })}>Upgrade</button>
+          )}
+        </div>
+      )}
+      {site && (
+        <div className="card">
+          <div className="chosen-head">
+            <BuildingIcon type={site.target} size={64} />
+            <div>
+              <h3>{title(site.target)} going up</h3>
+              <p className="muted">{site.started ? `${site.remaining} Tides left.` : "Waiting in the build queue."}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {plot?.kind === "empty" && (
+        <>
+          <h3>Build on a free plot</h3>
+          <BuildPicker isl={isl} rules={rules} submit={submit} onDone={() => onPlot(null)} />
+        </>
+      )}
+
+      <h4>Storehouse</h4>
+      <p className="goods">
+        {stored.length === 0 && <span className="muted">Empty.</span>}
+        {stored.map(([r, q]) => (
+          <span key={r} className="chip">
+            {r} {q}
+          </span>
+        ))}
+        <span className="muted"> (room for {isl.storage_cap} of each)</span>
+      </p>
       <p className="goods">
         Deposits:{" "}
         {Object.keys(isl.deposits).length === 0 ? (
@@ -223,82 +390,41 @@ function IslandPanel({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; sub
           ))
         )}
       </p>
-      <h4>Buildings</h4>
-      <ul className="list">
-        {isl.buildings.map((b) => (
-          <li key={b.id}>
-            <span>
-              {b.type} L{b.level}{" "}
-              {(rules.buildings[b.type]?.workers ?? 0) > 0 && (
-                <span className="muted">({b.workers ? `${b.workers} workers` : "staffed next Tide"})</span>
-              )}
-            </span>
-            <button onClick={() => submit({ type: "upgrade", island: isl.id, building_id: b.id })}>Upgrade</button>
-          </li>
-        ))}
-      </ul>
-      {(isl.build_queue.length > 0 || isl.ship_queue.length > 0) && (
+      {isl.ship_queue.length > 0 && (
         <>
-          <h4>Under way</h4>
+          <h4>On the slipway</h4>
           <ul className="list">
-            {[...isl.build_queue, ...isl.ship_queue].map((q, i) => (
+            {isl.ship_queue.map((q, i) => (
               <li key={i}>{q}</li>
             ))}
           </ul>
         </>
       )}
-      <h4>Orders</h4>
-      <div className="row">
-        <button onClick={() => submit({ type: "upgrade_hall", island: isl.id })}>Upgrade Hall</button>
-      </div>
-      <div className="row">
-        <select value={building} onChange={(e) => setBuilding(e.target.value)} aria-label="Building">
-          <option value="">Build…</option>
-          {Object.entries(rules.buildings)
-            .filter(([, d]) => !d.deposit || d.deposit in isl.deposits)
-            .map(([k, d]) => {
-              const short = shortfall(isl, d.cost);
-              return (
-                <option key={k} value={k}>
-                  {k} ({costText(d.cost)}){short.length ? ` · short of ${short.join(", ")}` : ""}
-                </option>
-              );
-            })}
-        </select>
-        <button
-          disabled={!building}
-          onClick={() => submit({ type: "build", island: isl.id, building }).then((ok) => ok && setBuilding(""))}
-        >
-          Build
-        </button>
-      </div>
-      {building && rules.buildings[building] && (
-        <p className="muted">
-          {rules.buildings[building].does} {rules.buildings[building].build_time} Tides to build
-          {rules.buildings[building].workers ? `, ${rules.buildings[building].workers} workers` : ""}.
-        </p>
-      )}
-      <div className="row">
-        <select value={ship} onChange={(e) => setShip(e.target.value)} aria-label="Ship class">
-          <option value="">Ship…</option>
-          {Object.entries(rules.ships).map(([k, d]) => (
-            <option key={k} value={k}>
-              {k} (yard L{d.shipyard_level}; {costText(d.cost)})
-            </option>
-          ))}
-        </select>
-        <button
-          disabled={!ship}
-          onClick={() => submit({ type: "build_ship", island: isl.id, class: ship }).then((ok) => ok && setShip(""))}
-        >
-          Lay keel
-        </button>
-      </div>
-      <div className="row">
-        <input inputMode="numeric" value={gold} onChange={(e) => setGold(e.target.value)} aria-label="Gold amount" />
-        <button onClick={() => submit({ type: "deposit", island: isl.id, amount: Number(gold) })}>Deposit</button>
-        <button onClick={() => submit({ type: "withdraw", island: isl.id, amount: Number(gold) })}>Withdraw</button>
-      </div>
+      <details className="more">
+        <summary>Shipwright and treasury</summary>
+        <div className="row">
+          <select value={ship} onChange={(e) => setShip(e.target.value)} aria-label="Ship class">
+            <option value="">Ship…</option>
+            {Object.entries(rules.ships).map(([k, d]) => (
+              <option key={k} value={k}>
+                {k} (yard L{d.shipyard_level}; {costText(d.cost)})
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!ship}
+            onClick={() => submit({ type: "build_ship", island: isl.id, class: ship }).then((ok) => ok && setShip(""))}
+          >
+            Lay keel
+          </button>
+        </div>
+        <p className="muted">The treasury pays for this island; your Bank gold travels with you. Move gold between them:</p>
+        <div className="row">
+          <input inputMode="numeric" value={gold} onChange={(e) => setGold(e.target.value)} aria-label="Gold amount" />
+          <button onClick={() => submit({ type: "deposit", island: isl.id, amount: Number(gold) })}>To Bank</button>
+          <button onClick={() => submit({ type: "withdraw", island: isl.id, amount: Number(gold) })}>To treasury</button>
+        </div>
+      </details>
     </div>
   );
 }
@@ -502,6 +628,8 @@ export function HerePanel({
   onSelectFleet,
   onCourse,
   submit,
+  plot,
+  onPlot,
 }: {
   hex: Hex | null;
   view: PlayerView;
@@ -512,6 +640,8 @@ export function HerePanel({
   onSelectFleet: (id: number) => void;
   onCourse: (id: number) => void;
   submit: Submit;
+  plot: PlotSel | null;
+  onPlot: (p: PlotSel | null) => void;
 }) {
   const [showMarket, setShowMarket] = useState(false);
   useEffect(() => setShowMarket(false), [hex?.[0], hex?.[1]]);
@@ -524,9 +654,11 @@ export function HerePanel({
   const port = island && (island.free_port || view.ports.some((p) => p.id === island.id));
   return (
     <div>
-      <h2>
-        {island ? island.name : "Open sea"} <span className="muted">[{hex.join(", ")}]</span>
-      </h2>
+      {!own && (
+        <h2>
+          {island ? island.name : "Open sea"} <span className="muted">[{hex.join(", ")}]</span>
+        </h2>
+      )}
       {island && !own && (
         <p className="muted">
           {island.free_port
@@ -536,7 +668,7 @@ export function HerePanel({
               : `Unclaimed ${island.size} ${island.terrain} island.`}
         </p>
       )}
-      {own && <IslandPanel isl={own} rules={rules} submit={submit} />}
+      {own && <IslandPanel isl={own} rules={rules} submit={submit} plot={plot} onPlot={onPlot} />}
       {port && island && (
         <div className="row">
           <button onClick={() => setShowMarket((s) => !s)}>{showMarket ? "Hide prices" : "Show prices"}</button>

@@ -18,6 +18,7 @@ from tidewatch.model import Fleet, World
 from tidewatch.rng import Rng
 from tidewatch.rules import (
     bank,
+    charting,
     combat,
     conquest,
     diplomacy,
@@ -426,6 +427,7 @@ class _Names:
 def phase_detection(ctx: TideContext) -> None:
     ctx.new_intel = intel.detect(ctx.world, ctx.balance, ctx.tide)
     intel.check_received(ctx.world, ctx.balance, ctx.tide, ctx.new_intel)
+    charting.update(ctx.world, ctx.balance)
 
 
 def phase_sea_combat(ctx: TideContext) -> None:

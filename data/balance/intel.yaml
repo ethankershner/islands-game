@@ -16,3 +16,9 @@ reports:
   expire_tides: 5                 # markers fade and are forgotten after this
   check_radius: 2                 # a received report is checked against own sightings this close
   check_min_chance: 0.8           # ...or against having watched the spot this well and seen nothing
+
+charting:                         # which waters a human captain has explored (client chart only)
+  home_waters: 5                  # around the home island, known from the start
+  island: 3                       # around any other island they hold
+  fleet: 1                        # added to a fleet's sight range, around where it ends each Tide
+  free_port: 1                    # Free Ports are on every chart, with a little water around them
