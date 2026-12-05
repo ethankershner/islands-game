@@ -52,6 +52,13 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
 - **Corsairs:** pick a rich captain within 14 hexes (Vigor ≥ 0.3), hunt their shipping
   near their Free Port, and raid their islands when carrying marines. Until the Brotherhood
   faction exists (M4), they wage ordinary wars.
+- **Expansion (`npc/colonize.py`):** while Vigor is 0.5 or more and at peace, an NPC whose
+  home is Hall L2 or nearly full plans a colony: it builds a Shipyard (a full island at
+  its top Hall level demolishes a peacetime leftover to make room), picks the best open
+  island within 10 hexes (size, deposits, land and fishing, minus distance and rival
+  flags), builds a Settler's Barque, embarks 40 colonists, loads the Founding Kit (buying
+  what it lacks), and sails. One colony at a time; Builders want up to 5 islands,
+  Corsairs 2 (+1 if greedy). Colonies then build for themselves from their own stores.
 - **Known limitation:** in 200–300 Tide simulations, NPC wars are skirmishes. Raids and
   battles happen, but no NPC has yet taken an island. NPC navies are mostly Sloops, because
   bigger warships need an upgraded Hall and Shipyard and are expensive to supply.

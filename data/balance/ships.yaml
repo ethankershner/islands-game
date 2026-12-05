@@ -33,7 +33,7 @@ ships:
     speed: 3
     hull: 70
     guns: 0
-    cargo: 100
+    cargo: 300                   # the Founding Kit (270) must fit: playtest/sim seed 77
     colonists: 40
     marines: 0
     signature: 3

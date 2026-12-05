@@ -123,9 +123,12 @@ def _count(island: Island, btype: str) -> int:
     return built + queued
 
 
-def _candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
-    """(score, order, cost, reason) for each building idea, unsorted."""
-    w, b, home = n.world, n.balance, n.home
+def _candidates(
+    n: Npc, island: Island | None = None
+) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
+    """(score, order, cost, reason) for each building idea on an island (home by default)."""
+    w, b = n.world, n.balance
+    home = island or n.home
     out: list[tuple[int, dict[str, Any], dict[str, int], str]] = []
     free = slots_total(home, b) - slots_used(home)
 
@@ -160,12 +163,27 @@ def _candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]
             value = mul(b.base_value[res], rich) // Q
             add_build(btype, 50 + min(30, value * 2), f"exploit the {res} deposit")
 
-    if has_building(home, "lumber_camp") and _count(home, "sawmill") == 0:
+    # Refine what the island makes, or what piles up in its stores (timber and ore come
+    # from deposits, the start stock and trade). Planks and tools gate every Hall upgrade,
+    # Shipyard and Settler's Barque: without a Workshop, NPCs stalled for 150 Tides
+    # buying tools ten at a time (watched simulation, seed 77).
+    stock = home.storage
+    if _count(home, "sawmill") == 0 and (
+        has_building(home, "lumber_camp") or stock.get("timber", 0) >= fp(150)
+    ):
         add_build("sawmill", 60, "turn timber into planks")
     if has_building(home, "hemp_field") and _count(home, "weavery") == 0:
         add_build("weavery", 45, "turn fiber into canvas")
-    if has_building(home, "mine") and _count(home, "smelter") == 0:
+    if _count(home, "smelter") == 0 and (
+        has_building(home, "mine") or stock.get("ore", 0) >= fp(150)
+    ):
         add_build("smelter", 45, "turn ore into iron")
+    if (
+        _count(home, "workshop") == 0
+        and home.hall_level >= 2
+        and (has_building(home, "smelter") or stock.get("iron", 0) >= fp(20))
+    ):
+        add_build("workshop", 58, "make tools (Hall upgrades, shipyards and ships need them)")
     if _count(home, "counting_house") == 0 and home.treasury > fp(300):
         add_build("counting_house", 72, "reach the Bank (trade gold lives there)")
     cap_goods = storage_cap(home, b)
@@ -224,10 +242,17 @@ def plan_construction(n: Npc) -> None:
     n.memory["wants"] = {}
     if n.home.build_queue:
         return
+    from tidewatch.npc import colonize
+
     econ_mult = fp(1.2) if n.archetype == "builder" else fp(0.9)
     war_mult = fp(1.5) if n.archetype in military.WARLIKE else fp(1.0)
     scored = []
-    for group, mult in ((_candidates(n), econ_mult), (military.candidates(n), war_mult)):
+    groups = (
+        (_candidates(n), econ_mult),
+        (military.candidates(n), war_mult),
+        (colonize.candidates(n), econ_mult),
+    )
+    for group, mult in groups:
         for score, order, cost, why in group:
             s = mul(mul(fp(score), mult), max(n.vigor, fp(0.5)))
             scored.append((s, order, cost, why))
@@ -251,6 +276,30 @@ def plan_construction(n: Npc) -> None:
             n.memory["wants"] = wants
             n.reasons.append(f"want {', '.join(sorted(wants))} for: {why}")
             return
+
+
+def plan_colony_construction(n: Npc) -> None:
+    """Grow each colony too: the best economic building it can pay for itself.
+
+    Colonies pay from their own treasury and stores (or the Bank, with a Counting House
+    there). They don't post wants: the trade loop serves the home island.
+    """
+    b = n.balance
+    econ_mult = fp(1.2) if n.archetype == "builder" else fp(0.9)
+    for isl in n.world.islands_of(n.pid):
+        if isl.id == n.home.id or not isl.settled or isl.build_queue:
+            continue
+        bank = bank_for(isl, n.player)
+        scored = sorted(
+            ((mul(fp(s), econ_mult), o, c, why) for s, o, c, why in _candidates(n, isl)),
+            key=lambda t: (-t[0], str(t[1])),
+        )
+        for _, order, cost, why in scored:
+            if ords.validate(n.world, b, n.pid, order):
+                continue
+            if not can_pay(isl, cost, bank):
+                n.submit(order, f"{isl.name}: {why}")
+                break
 
 
 # --- banking ----------------------------------------------------------------------
@@ -613,14 +662,17 @@ def plan(world: World, balance: Balance, pid: int) -> Npc | None:
         memory=player.npc.setdefault("memory", {}),
         vigor=vigor(world, balance),
     )
+    from tidewatch.npc.colonize import plan_colonization
     from tidewatch.npc.estimates import remember
     from tidewatch.npc.military import plan_military
     from tidewatch.npc.politics import plan_politics
 
     remember(n)
     plan_construction(n)
+    plan_colony_construction(n)
     plan_politics(n)
     plan_military(n)
+    plan_colonization(n)
     from tidewatch.npc.schemer import plan_intel
 
     plan_intel(n)

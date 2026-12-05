@@ -30,12 +30,25 @@ vigor:
   floor: 0.15
   no_colonies_below: 0.5
 
+colonize:                        # NPC expansion (npc/colonize.py)
+  max_islands: {builder: 5, warlord: 4, trader: 3, diplomat: 3, schemer: 3, corsair: 2}
+  start_chance: {builder: 0.25, warlord: 0.15, trader: 0.12, diplomat: 0.10, schemer: 0.10, corsair: 0.05}
+  range: 10                      # hexes from home
+  distance_penalty: 2            # target score per hex away
+  rival_penalty: 8               # per rival island within 4 hexes
+  cooldown_tides: 8              # after sending a colony ship, or finding no target
+  start_tide: 10                 # no colonies planned before this Tide
+  min_home_pop: 40               # people at home before planning a colony
+  shipyard_score: 90             # vs the other building ideas (a farm when food is tight: 100)
+  shipyard_score_last_slot: 90   # when one slot is left, so it isn't crowded out
+  min_home_pop_after: 30         # don't send colonists if home would fall below this (a full island sheds people)
+
 planner:
   food_reserve_tides: 6          # keep this many Tides of food at home
   goods_reserve: 60              # keep this much of each construction good at home
   sell_surplus_fraction: 0.5     # sell goods above this fraction of storage capacity
   min_trip_cargo: 30             # don't sail to market with less than this to sell or buy
-  buy_price_mult: 1.5            # highest price an NPC pays, x base value (Company price)
+  buy_price_mult: 1.8            # highest price an NPC pays, x base value (the Company's top price: 1.5 x drift 1.2)
   sell_price_mult: 0.9           # NPC asks this x base value at a Free Port (Company buys at 0.6)
   sell_floor_mult: 0.6           # never sell below this
   bank_keep_treasury: 400        # deposit treasury gold above this (needs a Counting House)

@@ -3,6 +3,25 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: NPC expansion
+
+Watched simulation, seed 77, 30 NPCs and no humans: islands held stayed at 30 of 120 for
+380 Tides. NPCs had no colonization logic, filled their home islands, and banked gold
+with nothing to spend it on. With these changes, two seeds reach 46 and 54 islands held by
+Tide 300 (colonies start around Tide 150).
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `settlers_barque.cargo` (`ships.yaml`) | 100 | 300 | The Founding Kit is 270 goods: a lone Barque could never carry it, for humans or NPCs (tests set cargo directly, so nobody noticed) |
+| `colonize` block (`npc.yaml`) | (new) | islands wanted per archetype (Builder 5 ... Corsair 2, +1 if greedy), start chance, range 10, target scoring, cooldown 8, Shipyard score 90 | NPCs now colonize (`npc/colonize.py`) |
+| `buy_price_mult` (`npc.yaml`) | 1.5 | 1.8 | The Company sells at 1.5 x base x drift (up to 1.2): NPC bids for tools and planks often never filled |
+| NPC refining (`npc/planner.py`) | Sawmill only with a Lumber Camp; no Workshop | Sawmill or Smelter when timber or ore piles up; a Workshop at Hall 2 | Tools gate Hall upgrades, Shipyards and Barques; NPCs bought them ten at a time for 150 Tides |
+
+**Known and accepted:** expansion still starts late (about Tide 150), because early gold income is
+low (about 10 gold a Tide), and a colony costs about 1,500 gold all-in. Warships and wars fell
+nearly to zero in these runs: NPCs don't colonize at war, and spend on expansion instead. Fighting
+over free islands should bring war back; that is the next thing to tune.
+
 ## 2026-12-05: huge islands
 
 | Change | Was | Now | Why (run) |
