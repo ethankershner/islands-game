@@ -2,6 +2,18 @@
 
 **Principle:** markets **match** buyers and sellers automatically, but **goods only move on player ships** (concept board: "Market mechanics help to automate trade, but still need to be fulfilled by player-owned vessels").
 
+## Seeing goods move (built)
+
+- **Your own fleets** show their hold on the fleet card, with Load and Unload.
+- **A Full sighting** (same hex) reads an enemy's hold: which goods and how many. Weaker
+  sightings show only the number of ships.
+- **The observer** (dev) sees every hold. The Fleets tab lists the **trade under way**, biggest
+  cargo first. Each entry says in words what the fleet is doing: an NPC's trade run ("bound for
+  the Free Port of Kelcairn to sell 150 stone and buy 20 tools", "homeward with 28 planks"), a
+  freight contract ("hauling 40 iron for Edda Pell to Wreney: 5 gold on delivery by Tide 31"),
+  or a plain course. Each also shows a hold bar. The **Trade chart view** draws each voyage as a
+  dashed line, in its power's colour, to where it's bound, and puts a crate on laden ships.
+
 ## 5.1 The Exchange
 
 The Exchange is one world-wide order book, split by **port**. Every order names the port where the goods change hands.

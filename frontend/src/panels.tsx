@@ -806,6 +806,16 @@ export function HerePanel({
             {seen.map((r) => (
               <li key={r.id}>
                 <ReportLine r={r} tide={view.tide} />
+                {r.cargo && Object.keys(r.cargo).length > 0 && (
+                  <div className="small">
+                    Hold:{" "}
+                    {Object.entries(r.cargo).map(([g, q]) => (
+                      <span key={g} className="chip">
+                        {g} {q}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {r.ships ? (
                   <ShipList rules={rules} dark ships={r.ships.map((s, i) => ({ key: i, cls: s.class, hullPct: s.hull_pct }))} />
                 ) : r.flagship ? (

@@ -145,7 +145,16 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
   const prices = new Map((priceRows ?? []).map((r) => [r.port, priceLine(r)] as [number, string]));
   const traffic = fleets
     .filter((f) => f.docked === null)
-    .map((f) => ({ hex: f.hex, color: color(f.party), ships: f.ships, warships: f.warships, heading: f.heading, flagship: f.flagship }));
+    .map((f) => ({
+      hex: f.hex,
+      color: color(f.party),
+      ships: f.ships,
+      warships: f.warships,
+      heading: f.heading,
+      flagship: f.flagship,
+      laden: f.cargo_units ?? 0,
+      trading: !!f.voyage && f.voyage.kind !== "course",
+    }));
   const top = sum.powers.slice(0, 8);
   const recent = [...sum.chronicle].reverse();
 
@@ -507,6 +516,36 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** The fleets at the chosen hex (or, with none there, the biggest afloat), ship by ship. */
+/** A fleet's hold: how full, and with what. */
+function Hold({ f }: { f: ObserverFleet }) {
+  const cargo = Object.entries(f.cargo ?? {});
+  const cap = f.capacity ?? 0;
+  if (!cap) return null;
+  const used = f.cargo_units ?? 0;
+  return (
+    <div className="hold small">
+      <span className="hold-bar" title={`${used} of ${cap} units`}>
+        <span style={{ width: `${Math.min(100, (100 * used) / cap)}%` }} />
+      </span>{" "}
+      {cargo.length === 0 ? (
+        <span className="muted">hold empty ({cap} units)</span>
+      ) : (
+        <>
+          {used}/{cap}:{" "}
+          {cargo.map(([g, q]) => (
+            <span key={g} className="chip">
+              {g} {q}
+            </span>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+type FleetList = "biggest" | "trade";
+
+/** The fleets at the chosen hex, or a list: the biggest afloat, or the trade under way. */
 function FleetsHere({
   fleets,
   hex,
@@ -520,11 +559,41 @@ function FleetsHere({
   onProfile: (captain: number) => void;
   onFocus: (h: Hex) => void;
 }) {
+  const [list, setList] = useState<FleetList>("trade");
   const here = hex ? fleets.filter((f) => f.hex[0] === hex[0] && f.hex[1] === hex[1]) : [];
-  const shown = here.length > 0 ? here : [...fleets].sort((a, b) => b.ships - a.ships || a.id - b.id).slice(0, 12);
+  const trading = fleets
+    .filter((f) => f.voyage && f.voyage.kind !== "course")
+    .sort((a, b) => (b.cargo_units ?? 0) - (a.cargo_units ?? 0) || a.id - b.id);
+  const shown =
+    here.length > 0
+      ? here
+      : list === "trade"
+        ? trading.slice(0, 30)
+        : [...fleets].sort((a, b) => b.ships - a.ships || a.id - b.id).slice(0, 12);
+  const afloat = fleets.reduce((n, f) => n + (f.cargo_units ?? 0), 0);
   return (
     <div>
-      <h2>{here.length > 0 ? `Fleets at [${hex!.join(", ")}]` : "The biggest fleets afloat"}</h2>
+      {here.length > 0 ? (
+        <h2>Fleets at [{hex!.join(", ")}]</h2>
+      ) : (
+        <>
+          <div className="row wrap fleet-lists">
+            <button className={list === "trade" ? "on" : ""} aria-pressed={list === "trade"} onClick={() => setList("trade")}>
+              Trade under way ({trading.length})
+            </button>
+            <button className={list === "biggest" ? "on" : ""} aria-pressed={list === "biggest"} onClick={() => setList("biggest")}>
+              Biggest fleets
+            </button>
+          </div>
+          {list === "trade" && (
+            <p className="small">
+              {afloat} units of goods afloat. Goods only move in ships: merchants carry surplus to a Free Port, sell it on the
+              Exchange, buy what home needs and sail back; haulers carry others&rsquo; goods under freight contracts. The
+              Trade chart view draws each voyage.
+            </p>
+          )}
+        </>
+      )}
       <p className="muted small">
         Tap a ship on the chart to see its fleet here. Each fleet is drawn as its biggest ship; tap a ship below for what
         it is and what it can do.
@@ -542,6 +611,13 @@ function FleetsHere({
               {f.stance && ` · ${f.stance}`}
             </span>
           </h3>
+          {f.voyage && (
+            <p className={`voyage voyage-${f.voyage.kind}`}>
+              {f.voyage.kind === "freight" ? "⚖ " : f.voyage.kind === "trade" ? "⚓ " : "→ "}
+              {f.voyage.text}
+            </p>
+          )}
+          <Hold f={f} />
           <p className="muted small">
             {f.ships} ship{f.ships === 1 ? "" : "s"}: {f.warships} warship{f.warships === 1 ? "" : "s"}, {f.merchants}{" "}
             merchant{f.merchants === 1 ? "" : "s"}

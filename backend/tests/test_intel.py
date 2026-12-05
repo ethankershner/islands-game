@@ -46,6 +46,7 @@ def test_same_hex_is_full_and_out_of_range_is_unseen(balance: Balance) -> None:
     assert mine[close.id]["fidelity"] == "full"
     assert mine[close.id]["owner"] == b and len(mine[close.id]["ships"]) == 2
     assert mine[close.id]["flagship"] == "brigantine"  # the chart draws a fleet as its biggest
+    assert mine[close.id]["cargo"] == {}  # alongside you can read the hold (empty here)
     assert far.id not in mine
     assert watcher.id in {r["fleet"] for r in new.get(b, [])}  # b's fleet sees a's too
 
@@ -222,3 +223,17 @@ def test_a_fleet_is_known_by_its_biggest_ship(balance: Balance) -> None:
     assert intel.flagship(["sloop", "frigate", "merchantman"], balance) == "frigate"
     assert intel.flagship(["galleon", "ship_of_the_line"], balance) == "ship_of_the_line"
     assert intel.flagship([], balance) is None
+
+
+def test_the_observer_reads_every_hold_and_voyage(balance: Balance) -> None:
+    from tidewatch.rules import observer
+
+    w = generate_world(5, balance, players=0, npcs=30)
+    for _ in range(25):
+        step(w, balance)
+    rows = observer.fleets(w, balance)
+    laden = [r for r in rows if r["cargo"]]
+    assert laden and all(0 < r["cargo_units"] <= r["capacity"] for r in laden)
+    trips = [r["voyage"] for r in rows if r["voyage"] and r["voyage"]["kind"] == "trade"]
+    assert any(v["text"].startswith("bound for") for v in trips)
+    assert all("  " not in v["text"] and " and buy" not in v["text"][:12] for v in trips)

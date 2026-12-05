@@ -50,7 +50,17 @@ export interface MapProps {
   ports: number[];
   prices: Map<number, string>;
   /** Observer only: every fleet afloat, flying its power's colours. */
-  traffic?: { hex: Hex; color: string; ships: number; warships: number; heading: Hex | null; flagship?: string | null }[];
+  traffic?: {
+    hex: Hex;
+    color: string;
+    ships: number;
+    warships: number;
+    heading: Hex | null;
+    flagship?: string | null;
+    /** units in the hold, and whether it's on a trade run or freight (trade view draws the route) */
+    laden?: number;
+    trading?: boolean;
+  }[];
 }
 
 interface Camera {
@@ -252,6 +262,30 @@ export function MapView(props: MapProps) {
         ctx.globalAlpha = 1;
       }
 
+      // Observer, trade view: each voyage as a dotted line in its power's colour to where it's
+      // bound, so goods can be seen flowing between islands and Free Ports.
+      if (p.layer === "trade") {
+        for (const t of p.traffic ?? []) {
+          if (!t.trading || !t.heading) continue;
+          const a = toPixel(t.hex, SIZE);
+          const b = toPixel(t.heading, SIZE);
+          if (!inView(a[0], a[1]) && !inView(b[0], b[1])) continue;
+          ctx.save();
+          ctx.strokeStyle = t.color;
+          ctx.globalAlpha = 0.85;
+          ctx.lineWidth = Math.max(1, 2 / zoom);
+          ctx.setLineDash([5 / zoom, 3 / zoom]);
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = t.color; // the port it's bound for
+          ctx.fillRect(Math.round(b[0]) - 2, Math.round(b[1]) - 2, 4, 4);
+          ctx.restore();
+        }
+      }
+
       // Observer: every fleet afloat, in its power's colours; warfleets dark-hulled.
       // Fleets sharing a hex sit side by side, each as its biggest ship.
       const along = new Map<string, number>();
@@ -265,6 +299,8 @@ export function MapView(props: MapProps) {
         const flip = !!t.heading && toPixel(t.heading, SIZE)[0] < cx;
         drawSprite(ctx, shipSprite(t.flagship), px, py + 5, { flag: t.color, dark: t.warships > 0, flip });
         if (t.ships > 1) labels.push([`×${t.ships}`, px + shipHalfWidth(t.flagship) + 3, py - 7, PX.ink]);
+        // A laden ship carries a crate on the trade view.
+        if (p.layer === "trade" && (t.laden ?? 0) > 0) drawSprite(ctx, "crate", px, py - 9);
       }
 
       // Own ships, gold pennants. Docked ships sit just off their island's shore.

@@ -400,3 +400,11 @@ button.ship-row[aria-expanded="true"] {
 .temper-bar { display: inline-block; width: 40px; height: 6px; border: 1px solid var(--ink); vertical-align: middle; }
 .temper-bar > span { display: block; height: 100%; background: var(--red); }
 .thinking { margin: 2px 0 6px 12px; padding-left: 10px; }
+
+/* Cargo and voyages (Observer fleets) */
+.voyage { margin: 2px 0; }
+.voyage-freight { color: var(--gold); }
+.hold-bar { display: inline-block; width: 60px; height: 7px; border: 1px solid var(--ink); vertical-align: middle; background: var(--parchment-hi); }
+.hold-bar > span { display: block; height: 100%; background: #8a5a2c; }
+.fleet-lists button.on { background: var(--ink); color: var(--parchment); }
+.fleet-lists { gap: 4px; margin-bottom: 4px; }

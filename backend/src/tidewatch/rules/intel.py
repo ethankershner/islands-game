@@ -152,6 +152,8 @@ def make_report(
         ]
         rep["mission"] = fleet.mission.get("type") if fleet.mission else None
         rep["cargo_units"] = fleet.cargo_used() // Q
+        # Alongside, you can read the hold: what it carries, not just how much.
+        rep["cargo"] = {r: q // Q for r, q in sorted(fleet.cargo.items()) if q >= Q}
         rep["marines"] = fleet.marines
     return rep
 
@@ -284,7 +286,7 @@ def forge(world: World, pid: int, fields: dict[str, Any]) -> dict[str, Any]:
         "forged": True,
     }
     keys = ("party", "party_id", "count", "mix", "heading", "owner_name", "ships", "mission")
-    for k in (*keys, "flagship"):
+    for k in (*keys, "flagship", "cargo"):
         if k in fields:
             rep[k] = fields[k]
     world.intel.setdefault(pid, []).append(rep)

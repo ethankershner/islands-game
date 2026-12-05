@@ -142,6 +142,12 @@ export interface ObserverFleet {
   hull_pct?: number;
   marines?: number;
   stance?: string;
+  /** the hold, in units (as strings), its fill and size */
+  cargo?: Record<string, string>;
+  cargo_units?: number;
+  capacity?: number;
+  /** what it's doing with that hold: a freight contract, an NPC trade run, or a course */
+  voyage?: { kind: "freight" | "trade" | "course"; text: string; to: string | null } | null;
 }
 
 export interface PriceRow {
@@ -226,6 +232,8 @@ export interface Report {
   flagship?: string | null;
   owner?: number;
   cargo_units?: number;
+  /** a Full report reads the hold */
+  cargo?: Record<string, number>;
   marines?: number;
 }
 
