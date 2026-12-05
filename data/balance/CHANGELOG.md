@@ -3,6 +3,23 @@
 Every change to the balance files gets an entry naming the run that motivated it
 (docs/13-technical-design.md 13.7). Simulation reports live in `playtests/sims/`.
 
+## 2026-12-05: bigger ships and blockades
+
+Blockades were a flag that closed the Exchange and dented happiness. Now they're sieges:
+starvation, a fort duel, relief battles, siege progress and surrender (docs/07 7.8,
+`rules/blockade.py`). Watched simulation, seed 77, 30 NPCs: from no wars at all in 300
+Tides to 15 wars and 11 blockades by Tide 450, one taken to surrender (tribute) three times.
+
+| Change | Was | Now | Why (run) |
+|--------|-----|-----|-----------|
+| `blockade` block (`combat.yaml`) | starve_after 3, happiness -5 | + food cut 10%/Tide to 60%, fishing stops, production -15%, siege progress (1, +4 starving, +2 unrest, +0.05 per bombard, half while the fort holds), fort toughness 25, tribute 30% | Blockades take islands now (staged world, seed 42) |
+| `fort_toughness` | (new) 6 | 25 | At 6 a level-1 fort was silenced in one Tide and a home fell in 12 Tides |
+| `progress_base` / `_starving` / `_unrest` | (new) 2 / 6 / 3 | 1 / 4 / 2 | Same run: a starving island now holds about 17-20 Tides |
+| `bomb_ketch` (`ships.yaml`) | (new) | yard L2, 6 guns, bombard 30, 500 gold | A siege ship: shells forts, speeds a blockade |
+| Ship `role` text (`ships.yaml`) | (new) | one line per class | For the client's shipwright |
+| `colonize.max_islands` warlord / corsair (`npc.yaml`) | 4 / 2 | 2 / 1 | Warlords spent everything on colonies and never armed: no wars in 300 Tides (seed 77) |
+| NPC goods for a queued ship (`npc/colonize.py`, `npc/military.py`) | not wanted | wanted until it starts | A Barque queued when the goods were there waited forever once they were spent, and blocked every warship after it (seed 77) |
+
 ## 2026-12-05: NPC expansion
 
 Watched simulation, seed 77, 30 NPCs and no humans: islands held stayed at 30 of 120 for

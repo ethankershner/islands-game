@@ -257,3 +257,51 @@ table.market tr.clickable:hover { background: var(--parchment-lo); }
   .ticker { top: auto; bottom: 52px; font-size: 16px; }
   .pace .muted { display: none; }
 }
+
+/* --- blockades (blockade.tsx) --- */
+.blockade-view h2 { margin: 6px 0 2px; }
+.siege-bar { position: relative; height: 22px; border: 2px solid var(--ink); background: var(--parchment-hi); margin: 6px 0; }
+.siege-fill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(135deg, var(--red) 0 6px, #a8382a 6px 12px); }
+.siege-label { position: relative; display: block; width: max-content; margin: 1px auto 0; padding: 0 6px; font-size: 16px; line-height: 16px; color: var(--ink); background: var(--parchment-hi); border: 1px solid var(--ink); }
+.siege-mini { display: inline-block; width: 60px; height: 8px; border: 1px solid var(--ink); background: var(--parchment-hi); vertical-align: middle; margin-left: 6px; }
+.siege-mini > div { height: 100%; background: var(--red); }
+.list.blockades li { flex-wrap: wrap; justify-content: flex-start; }
+.verdict { padding: 4px 8px; border-left: 4px solid var(--red); background: var(--parchment-hi); }
+.verdict.def { border-left-color: var(--ink); }
+.side-a { color: var(--red); }
+.side-d { color: var(--ink); }
+.small { font-size: 16px; }
+.dmg-wrap { overflow-x: auto; border: 2px solid var(--ink); background: var(--parchment-hi); }
+.dmg { border-collapse: collapse; font-size: 15px; }
+.dmg th, .dmg td { padding: 0; }
+.dmg .dmg-name { position: sticky; left: 0; background: var(--parchment-hi); text-align: left; white-space: nowrap; padding: 0 6px 0 2px; font-weight: normal; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.dmg .dmg-col { min-width: 12px; height: 16px; font-size: 12px; color: var(--muted); cursor: pointer; vertical-align: bottom; }
+.dmg-cell { width: 12px; min-width: 12px; height: 16px; border: 1px solid var(--parchment-hi); cursor: pointer; text-align: center; font-size: 12px; line-height: 12px; }
+.dmg-cell.gone { color: var(--red); }
+.dmg-cell.absent { background: transparent; }
+.dmg-cell.picked, .dmg .dmg-col.picked { outline: 2px solid var(--ink); outline-offset: -1px; color: var(--ink); }
+.dmg-split > * { border-top: 2px solid var(--ink) !important; }
+.tide-detail { margin-top: 6px; }
+
+.hull-bars { list-style: none; padding: 0; margin: 4px 0; font-size: 17px; }
+.hull-bars li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 90px 80px; gap: 6px; align-items: center; }
+.hb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb { display: block; height: 10px; border: 1px solid var(--ink); background: var(--parchment-lo); }
+.hb > span { display: block; height: 100%; }
+.hb-num { text-align: right; }
+.list.events li { display: block; font-size: 17px; }
+/* the chart: a blockaded island */
+.blockade-mark { pointer-events: none; }
+/* the shipwright */
+.yard { display: grid; gap: 6px; margin: 6px 0; }
+.ship-card { border: 2px solid var(--ink); background: var(--parchment-hi); padding: 4px 8px; }
+.ship-card.locked { opacity: 0.6; border-style: dashed; }
+.ship-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.ship-card .stats { grid-template-columns: repeat(4, 1fr); font-size: 16px; margin: 2px 0; }
+.ship-card .cost { font-size: 16px; }
+.ship-card .cost .short { color: var(--red); }
+.ship-card .row { justify-content: space-between; }
+.siege-banner { display: block; width: 100%; margin: 4px 0 8px; background: var(--red); color: var(--parchment); text-align: left; }
+.siege-banner:hover:not(:disabled) { background: var(--ink); }
+.hull-bars li.lost { display: block; }
+.siege-stats { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0; font-size: 17px; }

@@ -137,12 +137,22 @@ Occupying a player's **last** island **eliminates** them. They can then respawn 
 
 ## 7.8 Blockades
 
-A fleet on a **Blockade** mission at an enemy island hex:
-- intercepts every hostile ship entering or leaving the island, automatically engaging or plundering it,
-- stops the island's Exchange orders from filling,
-- if held for **3 or more consecutive Tides**, cuts food imports, and the island's happiness falls by 5 per Tide.
+A fleet on a **Blockade** mission at an enemy island's hex holds a blockade (`rules/blockade.py`; numbers in `combat.yaml` `blockade`). It is the slow way to take an island too big to storm: close the harbour, starve it, and land when it gives in.
 
-It is broken if the blockading fleet is beaten or withdraws.
+**Every Tide of a blockade:**
+1. **The island is cut off.** Its Exchange is closed and all production falls 15% (supplies cut off). From the 3rd Tide the **fishing stops**, and farm output falls **10% more every Tide** (to −60%). Food stores drain; once they are gone, people starve and leave. Happiness falls 5 a Tide past the 3rd (up to −40).
+2. **The guns duel.** The island's **fort** and the defender's **docked ships** fire on the blockaders, and the blockaders fire back: half at the docked ships, the rest (plus any **Bomb Ketch** mortars) at the fort. A fort has `guns × 25` strength. As it is battered, it fires less, and at 0% it is **silenced**. It repairs 10% a Tide once the blockade ends.
+3. **Relief fleets fight.** A defending fleet that sails in meets the blockaders in an ordinary sea battle (7.2). While a battle is fought at the island the blockade is **contested** and makes no progress.
+4. **Siege progress** (0–100) climbs **+1** a Tide, **+4** more while the island has no food, **+2** while it is in unrest, and **+1** per 20 bombard aboard. It climbs at **half speed** while the fort is above 50% strength.
+5. **Surrender at 100.** The blockader with the most marines aboard (≥ 10) **lands and takes the island** (as an occupation does: unrest for 10 Tides). If nobody can land, the island pays a **tribute** once (30% of its treasury and food) and holds out at the end of its strength until someone brings marines.
+
+**Breaking a blockade.** Blockaders that have lost more hull than their stance allows (Aggressive 70%, Balanced 40%, Evasive 15%) **break off** and sail clear. A blockade also ends when its fleet is sunk, leaves, or peace is made.
+
+**How it ends:** *surrendered* (taken by the blockader), *fell* (taken by someone else first), *broken* (the blockaders were sunk or driven off, or limped away below 60% hull), or *lifted* (they sailed away in good order, or peace).
+
+**The record.** Every blockade keeps a per-Tide log: each ship's hull, the fort, siege progress, the island's food, people and happiness, both sides' strength, and what happened. Parties to it (and their factions) can follow it, and so can anyone whose lookouts watch the island. The client shows it as a **blockade view**: a progress bar to surrender, who is winning and why, charts of progress, strength and the island's food, and a ship-by-Tide **damage grid** you can click to read any Tide. Blockaded islands carry a dashed red ring on the chart.
+
+*Tuning (staged world, seed 42):* a fort of 6 × guns was silenced in a single Tide and a fresh home fell in 12 Tides, too fast for a daily game. At 25 × guns and these progress rates, a starving island holds out about 17–20 Tides, and a well-stocked one holds much longer.
 
 ## 7.9 Colonization
 

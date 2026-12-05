@@ -6,10 +6,11 @@
 |-------|------|-----------------|------|------|-------|-------------|-----------|------------------------|------|----------|
 | **Sloop** | Scout, courier, light raider | 5 | 40 | 4 | 20 | 10 | 1 | 4 / 10 | 8 | L1 |
 | **Merchantman** | Bulk trade | 3 | 60 | 2 | 150 | 10 | 3 | 2 / 4 | 12 | L1 |
-| **Settler's Barque** | Colonization | 3 | 70 | 0 | 100 + 40 colonists | 0 | 3 | 2 / 4 | 15 | L1 |
+| **Settler's Barque** | Colonization | 3 | 70 | 0 | 300 + 40 colonists | 0 | 3 | 2 / 4 | 15 | L1 |
 | **Brigantine** | Escort, raider, general purpose | 4 | 90 | 10 | 60 | 30 | 2 | 3 / 6 | 20 | L2 |
 | **Corsair** *(Brotherhood only)* | Raider, boarder | 5 | 110 | 16 | 50 | 50 | 1.5 | 4 / 8 | 30 | L2 |
 | **Frigate** | Main warship | 4 | 160 | 30 | 40 | 60 | 3 | 3 / 6 | 40 | L2 |
+| **Bomb Ketch** | Siege ship: mortars (bombard 30) against forts and towns in a blockade | 3 | 120 | 6 | 30 | 20 | 2 | 2 / 4 | 30 | L2 |
 | **Galleon** | Armed heavy transport, treasure ship | 3 | 220 | 30 | 200 | 80 | 5 | 2 / 4 | 50 | L3 |
 | **Ship of the Line** | Capital ship, fortress-breaker | 2 | 400 | 70 | 30 | 120 | 6 | 2 / 4 | 90 | L3 |
 
@@ -23,9 +24,11 @@
 | Brigantine | 90 | 40 | 20 | 15 | 5 | 300 | 5 | 6 |
 | Corsair | 110 | 45 | 25 | 25 | 8 | 400 | 5 | 8 |
 | Frigate | 150 | 60 | 30 | 40 | 15 | 600 | 7 | 12 |
+| Bomb Ketch | 120 | 40 | 25 | 40 | 10 | 500 | 6 | 9 |
 | Galleon | 250 | 80 | 45 | 50 | 15 | 900 | 9 | 18 |
 | Ship of the Line | 350 | 100 | 60 | 100 | 35 | 1,500 | 12 | 30 |
 
+- The client's **shipwright** lists every class with its role, stats and cost, greys out what the Shipyard's level can't build yet, and marks the goods the island is short of.
 - All materials must be in the Shipyard island's storage when construction **starts**. They are consumed up front.
 - One ship is built per Shipyard at a time. A Shipyard L2 builds 25% faster, and L3 builds 50% faster.
 - **Crew** is taken from the island's pop when the ship launches. If pop is short, the ship launches **undermanned** (see 6.4).
@@ -56,7 +59,7 @@
 | **Patrol** | Circle an area of radius ≤ 3. Intercepts detected hostiles inside the area. |
 | **Escort** | Follow a named friendly fleet. Joins any battle that fleet is in. |
 | **Intercept** | Move toward a detected target's projected position (based on the latest intel). |
-| **Blockade** | Hold at an enemy island. Prevents trade there (see [07](07-combat-raids-colonization.md)). |
+| **Blockade** | Hold at an enemy island: it starves and its fort duels you, until it surrenders to your marines (see [07](07-combat-raids-colonization.md) 7.8). |
 | **Raid / Assault / Occupy** | Island attacks (see [07](07-combat-raids-colonization.md)) |
 | **Plunder** | Hunt merchant traffic in an area. Seizes cargo from beaten merchants. |
 | **Colonize** | Settler's Barque only (see [07](07-combat-raids-colonization.md)) |

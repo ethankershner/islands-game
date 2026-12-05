@@ -69,9 +69,24 @@ occupation:
   unrest_tides: 10
   unrest_production: -0.30
 
-blockade:
-  starve_after: 3                # Tides of blockade before food imports stop and happiness falls
+blockade:                        # rules/blockade.py, docs/07 7.8
+  starve_after: 3                # Tides of blockade before the fishing stops and happiness falls
   happiness_per_tide: -5
+  food_cut_per_tide: 0.10        # farm and gathered food lost per Tide past starve_after...
+  food_cut_max: 0.60             # ...up to this (hands called to the walls, fields raided)
+  production_cut: 0.15           # everything else, from the first Tide (supplies cut off)
+  # Siege progress, 0-100: at 100 the island surrenders to the blockader's marines.
+  progress_base: 1               # per uncontested Tide
+  progress_starving: 4           # extra while the island has no food left
+  progress_unrest: 2             # extra while the island is in unrest
+  progress_per_bombard: 0.05     # extra per point of bombard aboard (bomb ketches)
+  fort_slows: 0.5                # progress multiplier while the fort is above half strength
+  fort_toughness: 25             # fort strength = guns x this, in hull-equivalent damage (6 fell in a Tide)
+  fort_repair: 0.10              # of full strength per Tide, once the blockade ends
+  surrender_at: 100
+  tribute_share: 0.30            # of treasury and food paid if nobody can land to take it
+  history_tides: 120             # per-Tide records kept for the blockade view
+  keep_ended: 40                 # ended blockades kept for the record
 
 plunder:
   surrender_share: 0.5

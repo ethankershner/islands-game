@@ -281,6 +281,22 @@ export function MapView(props: MapProps) {
         });
       }
 
+      // Blockades: a dashed red ring of ships round the island, crossed swords above.
+      for (const isl of p.islands) {
+        if (!isl.blockade) continue;
+        const [px, py] = toPixel(isl.hex, SIZE);
+        if (!inView(px, py)) continue;
+        ctx.save();
+        ctx.setLineDash([4 / zoom, 3 / zoom]);
+        ctx.strokeStyle = PX.enemy;
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath();
+        ctx.arc(px, py, SIZE * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        labels.push(["⚔", px, py - SIZE * 0.95, PX.enemy]);
+      }
+
       // Selection: ink brackets round the hex (a hex outline while choosing a course).
       if (p.selected) {
         const [px, py] = toPixel(p.selected, SIZE);

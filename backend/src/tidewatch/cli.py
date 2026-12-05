@@ -178,6 +178,13 @@ def player_view(world: World, balance: Balance, pid: int) -> dict[str, Any]:
                     for _, s in sorted(f.ships.items())
                 ],
                 "cargo": {k: fmt(v) for k, v in sorted(f.cargo.items()) if v},
+                "marines": f.marines,
+                "stance": f.stance,
+                "mission": (
+                    {"type": f.mission.get("type"), "island": f.mission.get("island")}
+                    if f.mission
+                    else None
+                ),
             }
         )
     known = [

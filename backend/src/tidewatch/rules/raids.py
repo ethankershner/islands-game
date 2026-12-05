@@ -19,7 +19,6 @@ from tidewatch.model import Fleet, Island, Ship, World
 from tidewatch.rng import Rng
 from tidewatch.rules import combat
 from tidewatch.rules.buildings import add_goods, storage_cap
-from tidewatch.rules.diplomacy import at_war
 from tidewatch.rules.events import CRITICAL, RESULTS, EventLog
 from tidewatch.rules.orders import cargo_capacity
 
@@ -286,38 +285,7 @@ def resolve_raid(
     return res
 
 
-# --- blockades -----------------------------------------------------------------------
-
-
-def blockaders(world: World, island: Island) -> list[Fleet]:
-    if island.owner is None:
-        return []
-    return [
-        f
-        for _, f in sorted(world.fleets.items())
-        if f.mission
-        and f.mission.get("type") == "blockade"
-        and f.mission.get("island") == island.id
-        and f.hex == island.hex
-        and f.battle is None
-        and f.ships
-        and at_war(world, f.owner, island.owner)
-    ]
-
-
-def update_blockades(world: World, balance: Balance, tide: int, log: EventLog) -> set[int]:
-    """Count blockade Tides and apply effects. Returns the ids of blockaded islands."""
-    blocked: set[int] = set()
-    for _, isl in sorted(world.islands.items()):
-        if blockaders(world, isl):
-            blocked.add(isl.id)
-            n = isl.flags.get("blockade_tides", 0) + 1
-            isl.flags["blockade_tides"] = n
-            if n == 1:
-                log.add(isl.owner, CRITICAL, f"{isl.name} is under BLOCKADE")
-        elif isl.flags.pop("blockade_tides", 0):
-            log.add(isl.owner, RESULTS, f"The blockade of {isl.name} is lifted")
-    return blocked
+# --- blockades: see rules/blockade.py ---------------------------------------------------
 
 
 def is_ravaged(island: Island, tide: int) -> bool:

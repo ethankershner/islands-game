@@ -25,8 +25,9 @@ from pydantic import BaseModel
 from tidewatch.balance import Balance, load_balance
 from tidewatch.engine import store
 from tidewatch.fixed import fmt
+from tidewatch.hexgrid import disk
 from tidewatch.model import World
-from tidewatch.rules import charting, intel, observer, profiles
+from tidewatch.rules import blockade, charting, intel, observer, profiles
 from tidewatch.rules import orders as ords
 
 
@@ -194,6 +195,11 @@ def create_app(
                     "guns": d.guns,
                     "cargo": d.cargo,
                     "crew": d.crew,
+                    "marines": d.marines,
+                    "colonists": d.colonists,
+                    "bombard": d.bombard,
+                    "upkeep": fmt(d.upkeep),
+                    "role": d.role,
                     "shipyard_level": d.shipyard_level,
                     "cost": {r: fmt(v) for r, v in sorted(d.cost.items())},
                     "build_time": d.build_time,
@@ -218,6 +224,13 @@ def create_app(
             _player(w, player)
             known = charting.charted(w, game.balance, player)
         shown = [i for _, i in sorted(w.islands.items()) if known is None or i.hex in known]
+        seen = _watched(w, player) if player is not None else None
+        sieges: dict[int, int] = {}
+        for _, bl in sorted(w.blockades.items()):
+            if bl.get("end") is None and (
+                seen is None or blockade.visible_to(w, game.balance, bl, player or 0, seen)
+            ):
+                sieges[int(bl["island"])] = int(bl["id"])
         # The powers whose flags fly on the charted islands (the political chart).
         parties: dict[int, dict[str, Any]] = {}
         for i in shown:
@@ -257,6 +270,7 @@ def create_app(
                     "free_port": i.npc_type == "free_port",
                     "settled": i.settled,
                     "hall_level": i.hall_level,
+                    "blockade": sieges.get(i.id),
                 }
                 for i in shown
             ],
@@ -463,6 +477,47 @@ def create_app(
                 what = f"watchtower {max(towers)}" if towers else "island"
             lookouts.append({"hex": list(o.hex), "range": o.range, "kind": what, "name": name})
         return {"tide": w.tide, "lookouts": lookouts}
+
+    def _watched(w: World, pid: int) -> set[tuple[int, int]]:
+        """Hexes this captain's lookouts watch right now."""
+        out: set[tuple[int, int]] = set()
+        for o in intel.observers(w, game.balance):
+            if o.owner == pid:
+                out.update(disk(o.range, o.hex))
+        return out
+
+    @app.get("/api/blockades")
+    def blockades(player: int | None = None) -> list[dict[str, Any]]:
+        """Blockades, ongoing first, then the recently ended. With ?player=, only those
+        the captain's party is part of or is watching; without it (dev only), all."""
+        w = game.load()
+        if player is None and not dev_mode:
+            raise HTTPException(400, "player required")
+        seen = None
+        if player is not None:
+            _player(w, player)
+            seen = _watched(w, player)
+        rows = [
+            blockade.summary(w, bl)
+            for _, bl in sorted(w.blockades.items())
+            if seen is None or blockade.visible_to(w, game.balance, bl, player or 0, seen)
+        ]
+        return sorted(rows, key=lambda r: (r["end"] is not None, -(r["end"] or r["start"])))
+
+    @app.get("/api/blockades/{bid}")
+    def blockade_detail(bid: int, player: int | None = None) -> dict[str, Any]:
+        """One blockade, Tide by Tide: ships and their damage, siege progress, events."""
+        w = game.load()
+        bl = w.blockades.get(bid)
+        if bl is None:
+            raise HTTPException(404, "no such blockade")
+        if player is None and not dev_mode:
+            raise HTTPException(400, "player required")
+        if player is not None:
+            _player(w, player)
+            if not blockade.visible_to(w, game.balance, bl, player, _watched(w, player)):
+                raise HTTPException(403, "you have no news of that blockade")
+        return blockade.detail(w, game.balance, bl)
 
     def _price_rows(w: World, resource: str, pid: int | None) -> list[dict[str, Any]]:
         from tidewatch.rules.movement import is_trading_port

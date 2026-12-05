@@ -2,6 +2,7 @@
 # speed: hexes per Tide. cost: whole units (+ gold). upkeep: gold per Tide.
 ships:
   sloop:
+    role: "Fast and cheap: scouting, escorts, chasing merchantmen."
     speed: 5
     hull: 40
     guns: 4
@@ -16,6 +17,7 @@ ships:
     upkeep: 2
 
   merchantman:
+    role: "A cargo hauler; barely armed."
     speed: 3
     hull: 60
     guns: 2
@@ -30,6 +32,7 @@ ships:
     upkeep: 4
 
   settlers_barque:
+    role: "Carries 40 colonists and the Founding Kit to found a colony."
     speed: 3
     hull: 70
     guns: 0
@@ -45,6 +48,7 @@ ships:
     upkeep: 5
 
   brigantine:
+    role: "The first real warship: raids, patrols, a light blockade."
     speed: 4
     hull: 90
     guns: 10
@@ -59,6 +63,7 @@ ships:
     upkeep: 6
 
   corsair:
+    role: "A Brotherhood raider: fast, hard to spot, heavily manned."
     speed: 5
     hull: 110
     guns: 16
@@ -74,6 +79,7 @@ ships:
     upkeep: 8
 
   frigate:
+    role: "A fast, well-armed warship: blockades and fleet actions."
     speed: 4
     hull: 160
     guns: 30
@@ -88,6 +94,7 @@ ships:
     upkeep: 12
 
   galleon:
+    role: "A treasure ship: heavy guns and a deep hold, slow."
     speed: 3
     hull: 220
     guns: 30
@@ -101,7 +108,24 @@ ships:
     build_time: 9
     upkeep: 18
 
+  bomb_ketch:
+    role: "Mortars: shells forts and towns, so a blockade bites sooner. Weak at sea."
+    speed: 3
+    hull: 120
+    guns: 6
+    bombard: 30                  # extra fire at forts and towns in a blockade
+    cargo: 30
+    marines: 20
+    signature: 2
+    sight: {range: 2, quality: 4}
+    crew: 30
+    shipyard_level: 2
+    cost: {planks: 120, canvas: 40, resin: 25, iron: 40, cannon: 10, gold: 500}
+    build_time: 6
+    upkeep: 9
+
   ship_of_the_line:
+    role: "The heaviest warship afloat: holds a blockade against anything."
     speed: 2
     hull: 400
     guns: 70

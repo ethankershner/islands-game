@@ -3,13 +3,15 @@
 // it runs to see powers rise and fall, wars break out, and prices move.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ObserverFleet, type ObserverSummary, type PriceRow, type Rules, type WorldMap } from "./api";
+import { api, type BlockadeSummary, type ObserverFleet, type ObserverSummary, type PriceRow, type Rules, type WorldMap } from "./api";
 import { type Layer, partyColor } from "./chartLayers";
 import type { Hex } from "./hex";
 import { type Fit, MapView } from "./MapView";
+import { BlockadeList, BlockadePanel } from "./blockade";
+import { LineChart, Spark } from "./charts";
 import { ProfilePanel, priceLine } from "./views";
 
-type Tab = "world" | "chronicle" | "trade" | "powers";
+type Tab = "world" | "chronicle" | "trade" | "powers" | "blockades";
 const SPEEDS = [0.5, 1, 2, 5, 10];
 const HISTORY = 400; // Tides of history kept for the charts
 const LAYERS: [Layer, string][] = [
@@ -57,20 +59,25 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
   const [good, setGood] = useState("food");
   const [priceRows, setPriceRows] = useState<PriceRow[] | null>(null);
   const [profile, setProfile] = useState<number | null>(null);
+  const [siege, setSiege] = useState<number | null>(null);
+  const [sieges, setSieges] = useState<BlockadeSummary[] | null>(null);
   const [selected, setSelected] = useState<Hex | null>(null);
   const [focus, setFocus] = useState<Hex | null>([0, 0]);
   const [fit, setFit] = useState<Fit>({ n: 0, to: "world" });
+  const ongoing = sieges ? sieges.filter((b) => b.end === null).length : 0;
   const latest = useRef({ good, layer, tab });
   latest.current = { good, layer, tab };
 
   const load = useCallback(async () => {
     const { good: g, layer: l, tab: t } = latest.current;
-    const [s, m, f, pr] = await Promise.all([
+    const [s, m, f, pr, bl] = await Promise.all([
       api.observer(),
       api.map(),
       api.observerFleets(),
       l === "trade" || t === "trade" ? api.observerPrices(g) : Promise.resolve(null),
+      api.blockades(),
     ]);
+    setSieges(bl);
     setSum(s);
     setMap(m);
     setFleets(f);
@@ -185,7 +192,10 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
             onSelect={(h) => {
               setSelected(h);
               const isl = map.islands.find((i) => i.hex[0] === h[0] && i.hex[1] === h[1]);
-              if (isl?.owner != null && !isl.free_port) {
+              if (isl?.blockade) {
+                setSiege(isl.blockade);
+                setTab("blockades");
+              } else if (isl?.owner != null && !isl.free_port) {
                 setProfile(isl.owner);
                 setTab("powers");
               }
@@ -226,6 +236,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 ["chronicle", "Chronicle"],
                 ["trade", "Trade"],
                 ["powers", "Powers"],
+                ["blockades", ongoing ? `Blockades (${ongoing})` : "Blockades"],
               ] as [Tab, string][]
             ).map(([t, label]) => (
               <button
@@ -236,6 +247,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 onClick={() => {
                   setTab(t);
                   if (t === "powers") setProfile(null);
+                  if (t === "blockades") setSiege(null);
                   if (t === "trade") setLayer("trade");
                 }}
               >
@@ -255,7 +267,7 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 <h4>Islands held, by power</h4>
                 <LineChart
                   history={history}
-                  series={top.map((p) => ({ name: p.name, color: color(p.party), get: (pt) => pt.islands[p.party] ?? 0 }))}
+                  series={top.map((p) => ({ name: p.name, color: color(p.party), get: (pt: Point) => pt.islands[p.party] ?? 0 }))}
                 />
                 <div className="chart-key">
                   {top.map((p) => (
@@ -388,6 +400,27 @@ export function Observer({ rules, onLeave }: { rules: Rules; onLeave: () => void
                 </ul>
               </div>
             )}
+            {tab === "blockades" &&
+              (siege !== null ? (
+                <BlockadePanel
+                  id={siege}
+                  tide={sum.tide}
+                  onBack={() => setSiege(null)}
+                  onProfile={(c) => {
+                    setProfile(c);
+                    setTab("powers");
+                  }}
+                />
+              ) : (
+                <div>
+                  <h2>Blockades</h2>
+                  <p className="muted">
+                    Ongoing sieges first. A blockade starves an island Tide by Tide; at 100% it surrenders to whoever
+                    can land marines. Tap one to follow it.
+                  </p>
+                  <BlockadeList rows={sieges} onOpen={setSiege} empty="No blockades yet: they come with wars." />
+                </div>
+              ))}
             {tab === "powers" &&
               (profile === null ? (
                 <div>
@@ -439,74 +472,5 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
     </div>
-  );
-}
-
-/** A stepped line chart over the Tides watched, in ink on parchment. */
-function LineChart({
-  history,
-  series,
-  height = 110,
-  note,
-}: {
-  history: Point[];
-  series: { name: string; color: string; get: (p: Point) => number }[];
-  height?: number;
-  note?: string;
-}) {
-  const W = 360;
-  const H = height;
-  const pad = 4;
-  if (history.length < 2) return <p className="muted chart-empty">Run the simulation to draw this chart.</p>;
-  const t0 = history[0].tide;
-  const t1 = history[history.length - 1].tide;
-  const max = Math.max(1, ...series.flatMap((s) => history.map(s.get)));
-  const x = (t: number) => pad + ((W - 2 * pad) * (t - t0)) / Math.max(1, t1 - t0);
-  const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
-  const path = (get: (p: Point) => number) =>
-    history
-      .map((p, i) => {
-        const px = Math.round(x(p.tide));
-        const py = Math.round(y(get(p)));
-        return i === 0 ? `M${px},${py}` : `H${px}V${py}`;
-      })
-      .join("");
-  return (
-    <figure className="linechart">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={series.map((s) => s.name).join(", ")}>
-        <rect x="0" y="0" width={W} height={H} className="lc-bg" />
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line key={f} x1={0} x2={W} y1={Math.round(pad + (H - 2 * pad) * f)} y2={Math.round(pad + (H - 2 * pad) * f)} className="lc-grid" />
-        ))}
-        {series.map((s) => (
-          <path key={s.name} d={path(s.get)} fill="none" stroke={s.color} strokeWidth={2} />
-        ))}
-      </svg>
-      <figcaption>
-        <span>T{t0}</span>
-        <span className="muted">
-          max {max}
-          {note ? ` · ${note}` : ""}
-        </span>
-        <span>T{t1}</span>
-      </figcaption>
-    </figure>
-  );
-}
-
-/** A tiny trend line for a table cell. */
-function Spark({ values }: { values: (number | null)[] }) {
-  const v = values.filter((x): x is number => x !== null);
-  if (v.length < 2) return <span className="muted">–</span>;
-  const lo = Math.min(...v);
-  const hi = Math.max(...v);
-  const W = 60;
-  const H = 14;
-  const pts = v.map((n, i) => `${Math.round((W * i) / (v.length - 1))},${Math.round(H - 1 - ((H - 2) * (n - lo)) / Math.max(0.01, hi - lo))}`);
-  const up = v[v.length - 1] >= v[0];
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} shapeRendering="crispEdges" aria-label={up ? "rising" : "falling"}>
-      <polyline points={pts.join(" ")} fill="none" stroke={up ? "#3a2410" : "#8a2418"} strokeWidth={1.5} />
-    </svg>
   );
 }

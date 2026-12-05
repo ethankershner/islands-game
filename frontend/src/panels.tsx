@@ -19,7 +19,7 @@ import {
 } from "./api";
 import { title } from "./pixel";
 import { BuildingIcon } from "./buildings";
-import type { Hex } from "./hex";
+import { type Hex, distance } from "./hex";
 import type { PlotSel } from "./IslandScene";
 
 export type Submit = (order: Order) => Promise<boolean>;
@@ -174,6 +174,74 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+/** The shipwright: every class this island could lay down, with what it lacks. */
+function Shipwright({ isl, rules, submit }: { isl: OwnIsland; rules: Rules; submit: Submit }) {
+  const yard = Math.max(0, ...isl.buildings.filter((b) => b.type === "shipyard").map((b) => b.level));
+  const [open, setOpen] = useState<string | null>(null);
+  if (yard === 0) return <p className="muted">Build a Shipyard (on a Harbor island) to lay down ships.</p>;
+  const have = (r: string) => (r === "gold" ? Number(isl.treasury) : Number(isl.storage[r] ?? 0));
+  const classes = Object.entries(rules.ships).sort(
+    (a, b) => a[1].shipyard_level - b[1].shipyard_level || a[1].hull - b[1].hull,
+  );
+  return (
+    <div className="yard">
+      <p className="muted small">
+        Shipyard level {yard}
+        {isl.ship_queue.length > 0 && ` · on the slipway: ${isl.ship_queue.join(", ")}`}. Gold can come from your
+        Bank where this island has a Counting House.
+      </p>
+      {classes.map(([k, d]) => {
+        const locked = d.shipyard_level > yard;
+        const short = Object.entries(d.cost).filter(([r, q]) => have(r) < Number(q));
+        return (
+          <div key={k} className={locked ? "ship-card locked" : "ship-card"}>
+            <header>
+              <b>{k.replace(/_/g, " ")}</b>
+              <span className="muted small">
+                {locked ? `needs a level ${d.shipyard_level} Shipyard` : `${d.build_time} Tides to build`}
+              </span>
+            </header>
+            {d.role && <div className="small">{d.role}</div>}
+            {open === k && (
+              <div className="stats">
+                <span>Guns {d.guns}</span>
+                <span>Hull {d.hull}</span>
+                <span>Speed {d.speed}</span>
+                <span>Cargo {d.cargo}</span>
+                <span>Crew {d.crew}</span>
+                <span>Marines {d.marines}</span>
+                {d.bombard > 0 && <span>Mortars {d.bombard}</span>}
+                {d.colonists > 0 && <span>Colonists {d.colonists}</span>}
+                <span>Upkeep {d.upkeep}/T</span>
+              </div>
+            )}
+            <div className="cost">
+              {Object.entries(d.cost).map(([r, q], i) => (
+                <span key={r} className={have(r) < Number(q) && r !== "gold" ? "short" : undefined}>
+                  {i > 0 && ", "}
+                  {q} {r}
+                </span>
+              ))}
+            </div>
+            <div className="row">
+              <button className="link" onClick={() => setOpen(open === k ? null : k)}>
+                {open === k ? "less" : "details"}
+              </button>
+              <button
+                disabled={locked}
+                title={short.length ? `short of ${short.map(([r]) => r).join(", ")}` : undefined}
+                onClick={() => submit({ type: "build_ship", island: isl.id, class: k })}
+              >
+                Lay keel{short.some(([r]) => r !== "gold") ? " (short)" : ""}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function costText(cost: Record<string, string>): string {
   return Object.entries(cost)
     .map(([r, q]) => `${q} ${r}`)
@@ -279,7 +347,6 @@ function IslandPanel({
   plot: PlotSel | null;
   onPlot: (p: PlotSel | null) => void;
 }) {
-  const [ship, setShip] = useState("");
   const [gold, setGold] = useState("100");
   const stored = Object.entries(isl.storage);
   const [used, total] = isl.slots.split("/").map(Number);
@@ -402,22 +469,7 @@ function IslandPanel({
       )}
       <details className="more">
         <summary>Shipwright and treasury</summary>
-        <div className="row">
-          <select value={ship} onChange={(e) => setShip(e.target.value)} aria-label="Ship class">
-            <option value="">Ship…</option>
-            {Object.entries(rules.ships).map(([k, d]) => (
-              <option key={k} value={k}>
-                {k} (yard L{d.shipyard_level}; {costText(d.cost)})
-              </option>
-            ))}
-          </select>
-          <button
-            disabled={!ship}
-            onClick={() => submit({ type: "build_ship", island: isl.id, class: ship }).then((ok) => ok && setShip(""))}
-          >
-            Lay keel
-          </button>
-        </div>
+        <Shipwright isl={isl} rules={rules} submit={submit} />
         <p className="muted">The treasury pays for this island; your Bank gold travels with you. Move gold between them:</p>
         <div className="row">
           <input inputMode="numeric" value={gold} onChange={(e) => setGold(e.target.value)} aria-label="Gold amount" />
@@ -437,6 +489,7 @@ function FleetCard({
   onSelect,
   onCourse,
   submit,
+  targets = [],
 }: {
   f: OwnFleet;
   selected: boolean;
@@ -445,7 +498,10 @@ function FleetCard({
   onSelect: () => void;
   onCourse: () => void;
   submit: Submit;
+  /** Islands of other captains this fleet could be sent against (the server checks war). */
+  targets?: MapIsland[];
 }) {
+  const [target, setTarget] = useState<number | "">("");
   const [res, setRes] = useState(rules.resources[0] ?? "food");
   const [qty, setQty] = useState("10");
   const cargo = Object.entries(f.cargo);
@@ -479,6 +535,49 @@ function FleetCard({
           Bound for [{f.destination.join(", ")}], {f.route_remaining} hexes to go
         </p>
       )}
+      {f.mission && (
+        <p>
+          <span className="tag tag-war">{f.mission.type}</span>{" "}
+          {f.mission.island !== undefined &&
+            (targets.find((i) => i.id === f.mission?.island)?.name ?? `island #${f.mission.island}`)}{" "}
+          <button className="link" onClick={() => submit({ type: "cancel_mission", fleet: f.id })}>
+            call off
+          </button>
+        </p>
+      )}
+      {targets.length > 0 && (
+        <div className="row">
+          <select
+            value={target}
+            onChange={(e) => setTarget(e.target.value ? Number(e.target.value) : "")}
+            aria-label="Target island"
+          >
+            <option value="">War on…</option>
+            {targets.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} ({i.owner_name})
+              </option>
+            ))}
+          </select>
+          {(["blockade", "raid", "occupy"] as const).map((t) => (
+            <button
+              key={t}
+              disabled={target === ""}
+              title={
+                t === "blockade"
+                  ? "Close its harbour: it starves, Tide by Tide, until it surrenders to your marines"
+                  : t === "raid"
+                    ? "Land marines to loot it and sail away"
+                    : "Land marines and hold it until it is yours"
+              }
+              onClick={() => submit({ type: t, fleet: f.id, island: target })}
+            >
+              {t[0].toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+      )}
+      {f.marines !== undefined && f.marines > 0 && <p className="muted small">{f.marines} marines aboard</p>}
       <div className="row">
         <button className="primary" onClick={onCourse}>
           Set course…
@@ -695,6 +794,10 @@ export function HerePanel({
           onSelect={() => onSelectFleet(f.id)}
           onCourse={() => onCourse(f.id)}
           submit={submit}
+          targets={map
+            .filter((i) => i.owner !== null && i.owner !== pid && !i.free_port && i.settled)
+            .sort((a, b) => distance(a.hex, f.hex) - distance(b.hex, f.hex))
+            .slice(0, 12)}
         />
       ))}
       {seen.length > 0 && (

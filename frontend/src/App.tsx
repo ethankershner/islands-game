@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   api,
+  type BlockadeSummary,
   type Dispatch,
   type Order,
   type PlayerView,
@@ -16,6 +17,7 @@ import { IslandScene, type PlotSel } from "./IslandScene";
 import { Observer } from "./Observer";
 import { type Fit, MapView } from "./MapView";
 import { DispatchPanel, HerePanel, IntelPanel, MessagesPanel, OrdersPanel } from "./panels";
+import { BlockadeList, BlockadePanel } from "./blockade";
 import { PowersPanel, ProfilePanel, TradePanel, priceLine } from "./views";
 
 type Tab = "dispatch" | "here" | "orders" | "intel" | "trade" | "powers" | "messages";
@@ -70,6 +72,8 @@ export function App() {
   const [fit, setFit] = useState<Fit>({ n: 0, to: "local" });
   const [layer, setLayer] = useState<Layer>("chart");
   const [profile, setProfile] = useState<number | null>(null);
+  const [siege, setSiege] = useState<number | null>(null);
+  const [sieges, setSieges] = useState<BlockadeSummary[] | null>(null);
   const [letterTo, setLetterTo] = useState<number | null>(null);
   const [sight, setSight] = useState<Sight | null>(null);
   const [good, setGood] = useState("timber");
@@ -111,6 +115,23 @@ export function App() {
     if (pid === null || layer !== "intel") return;
     api.sight(pid).then(setSight, () => setSight(null));
   }, [pid, layer, view]);
+  useEffect(() => {
+    if (pid === null || tab !== "powers") return;
+    let live = true;
+    api
+      .blockades(pid)
+      .then((r) => live && setSieges(r))
+      .catch(() => live && setSieges([]));
+    return () => {
+      live = false;
+    };
+  }, [pid, tab, view?.tide]);
+  const openSiege = (id: number) => {
+    setSiege(id);
+    setProfile(null);
+    setTab("powers");
+  };
+
   const wantPrices = layer === "trade" || tab === "trade";
   useEffect(() => {
     if (pid === null || !wantPrices) return;
@@ -123,6 +144,8 @@ export function App() {
 
   // Start on the home island, with the chart centred on it.
   const home = view?.islands[0];
+  const hereSiege =
+    (selected && map?.islands.find((i) => i.hex[0] === selected[0] && i.hex[1] === selected[1])?.blockade) || null;
   useEffect(() => {
     if (!home) return;
     setShown((s) => s ?? home.id);
@@ -208,7 +231,10 @@ export function App() {
 
   const chooseTab = (t: Tab) => {
     setTab(t);
-    if (t === "powers") setProfile(null);
+    if (t === "powers") {
+      setProfile(null);
+      setSiege(null);
+    }
     const l = TAB_LAYER[t];
     if (l && mode === "chart") setLayer(l);
   };
@@ -480,6 +506,11 @@ export function App() {
                 }}
               />
             )}
+            {tab === "here" && hereSiege && (
+              <button className="siege-banner" onClick={() => openSiege(hereSiege)}>
+                ⚔ This island is under blockade: follow the siege
+              </button>
+            )}
             {tab === "here" && (
               <HerePanel
                 hex={selected}
@@ -531,8 +562,14 @@ export function App() {
               />
             )}
             {tab === "powers" &&
-              (profile === null ? (
-                <PowersPanel pid={pid} tide={view.tide} parties={map.parties} onProfile={openProfile} />
+              (siege !== null ? (
+                <BlockadePanel id={siege} pid={pid} tide={view.tide} onBack={() => setSiege(null)} onProfile={openProfile} />
+              ) : profile === null ? (
+                <>
+                  <PowersPanel pid={pid} tide={view.tide} parties={map.parties} onProfile={openProfile} />
+                  <h4>Blockades</h4>
+                  <BlockadeList rows={sieges} onOpen={openSiege} empty="No blockades you are part of or can see." />
+                </>
               ) : (
                 <ProfilePanel
                   cid={profile}

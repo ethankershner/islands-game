@@ -68,6 +68,23 @@
         "8003"
       ],
       "port": 8003
+    },
+    {
+      "name": "tidewatch-siege",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "--project",
+        "backend",
+        "run",
+        "tidewatch",
+        "--world",
+        "worlds/siege-dev",
+        "serve",
+        "--dev",
+        "--port",
+        "8004"
+      ],
+      "port": 8004
     }
   ]
 }

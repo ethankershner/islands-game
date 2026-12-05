@@ -205,9 +205,14 @@ def plan_colonization(n: Npc) -> None:
     if barque is None:
         if not has_building(home, "shipyard"):
             return  # the Shipyard is scored in construction
-        if any(p.target == BARQUE for p in home.ship_queue):
-            return
         cost = dict(b.ships[BARQUE].cost)
+        if any(p.target == BARQUE for p in home.ship_queue):
+            # A keel laid when the goods were there may wait on goods since spent: keep
+            # wanting them, or the Barque (and every ship after it) waits forever
+            # (simulation, seed 77: warlords never built a warship after Tide 100).
+            if not any(p.target == BARQUE and p.started for p in home.ship_queue):
+                _want(n, {r: q - home.storage.get(r, 0) for r, q in cost.items()})
+            return
         bank = n.player if has_building(home, "counting_house") else None
         if not can_pay(home, cost, bank):
             n.submit(

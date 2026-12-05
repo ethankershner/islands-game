@@ -23,6 +23,8 @@ export interface MapIsland {
   free_port: boolean;
   settled: boolean;
   hall_level: number;
+  /** An ongoing blockade of this island you know of (its id). */
+  blockade?: number | null;
 }
 
 export type Relation = "you" | "ally" | "war" | "neutral";
@@ -193,6 +195,9 @@ export interface OwnFleet {
   destination: Hex | null;
   ships: { id: number; class: string; name: string; hull: number; crew: number }[];
   cargo: Record<string, string>;
+  marines?: number;
+  stance?: string;
+  mission?: { type: string; island?: number } | null;
 }
 
 export interface Report {
@@ -282,8 +287,78 @@ export interface Rules {
   >;
   ships: Record<
     string,
-    { speed: string; hull: number; guns: number; cargo: number; crew: number; shipyard_level: number; cost: Record<string, string>; build_time: number }
+    {
+      speed: string;
+      hull: number;
+      guns: number;
+      cargo: number;
+      crew: number;
+      marines: number;
+      colonists: number;
+      bombard: number;
+      upkeep: string;
+      role: string;
+      shipyard_level: number;
+      cost: Record<string, string>;
+      build_time: number;
+    }
   >;
+}
+
+export interface BlockadeShip {
+  id: number;
+  name: string;
+  cls: string;
+  side: "a" | "d";
+  fleet: number;
+  owner: number;
+  hull: number;
+  max: number;
+}
+
+export interface BlockadeTide {
+  t: number;
+  progress: number;
+  gain: number;
+  contested: boolean;
+  food: number;
+  pop: number;
+  happiness: number;
+  fort: number | null;
+  fort_guns: number;
+  attack_power: number;
+  defence_power: number;
+  ships: BlockadeShip[];
+  events: string[];
+}
+
+export interface BlockadeSummary {
+  id: number;
+  island: number;
+  island_name: string;
+  hex: Hex | null;
+  attacker: number;
+  attacker_name: string;
+  defender: number;
+  defender_name: string;
+  start: number;
+  end: number | null;
+  outcome: "taken" | "fell" | "broken" | "lifted" | null;
+  winner: number | null;
+  winner_name: string | null;
+  progress: number;
+  leading: "attacker" | "defender" | null;
+  tribute: number | null;
+  attack_power: number;
+  defence_power: number;
+  ships_a: number;
+  ships_d: number;
+}
+
+export interface BlockadeDetail extends BlockadeSummary {
+  history: BlockadeTide[];
+  surrender_at: number;
+  starve_after: number;
 }
 
 export interface Captain {
@@ -376,6 +451,9 @@ export const api = {
   sight: (pid: number) => req<Sight>(`/players/${pid}/sight`),
   prices: (pid: number, resource: string) =>
     req<{ resource: string; ports: PriceRow[] }>(`/players/${pid}/prices?resource=${encodeURIComponent(resource)}`),
+  blockades: (pid?: number) => req<BlockadeSummary[]>(`/blockades${pid === undefined ? "" : `?player=${pid}`}`),
+  blockade: (id: number, pid?: number) =>
+    req<BlockadeDetail>(`/blockades/${id}${pid === undefined ? "" : `?player=${pid}`}`),
   advance: () => post<{ tide: number }>("/dev/advance"),
   /** Watched simulation: resolve Tides without archiving, with bots playing. */
   simulate: (tides = 1) => post<{ tide: number }>(`/dev/advance?tides=${tides}&archive=false&bots=true`),
@@ -401,7 +479,9 @@ export function describeOrder(o: Order, names: (kind: "island" | "fleet", id: nu
     case "upgrade_hall":
       return `Upgrade the Hall on ${names("island", o.island)}`;
     case "build_ship":
-      return `Build a ${o.class} at ${names("island", o.island)}`;
+      return `Build a ${String(o.class).replace(/_/g, " ")} at ${names("island", o.island)}`;
+    case "blockade":
+      return `Blockade ${names("island", o.island)} (${names("fleet", o.fleet)})`;
     case "load":
     case "unload":
       return `${o.type === "load" ? "Load" : "Unload"} ${Object.entries(o.goods as Record<string, number>)

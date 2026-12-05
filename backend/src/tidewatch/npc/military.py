@@ -123,7 +123,48 @@ def candidates(n: Npc) -> list[tuple[int, dict[str, Any], dict[str, int], str]]:
                         "a bigger shipyard for brigantines and frigates",
                     )
                 )
+            elif bld.type == "shipyard" and bld.level == 2 and home.hall_level >= 3:
+                cost = level_cost(b.buildings["shipyard"], 3, b)
+                out.append(
+                    (
+                        52,
+                        {"type": "upgrade", "island": home.id, "building_id": bld.id},
+                        cost,
+                        "a great shipyard for galleons and ships of the line",
+                    )
+                )
     return out
+
+
+def warship_class(n: Npc, home: Island, n_ships: int) -> str:
+    """The warship to lay down next: the biggest the yard and the purse allow.
+
+    A rich warlord with a great yard builds a ship of the line; frigates otherwise once
+    the yard allows; a bomb ketch joins a fleet at war that already has a few ships, to
+    shell forts in blockades.
+    """
+    from tidewatch.rules.buildings import bank_for
+
+    b = n.balance
+    yard = shipyard_level(home)
+    bank = bank_for(home, n.player)
+    gold = home.treasury + (bank.bank_gold if bank is not None else 0)
+
+    def rich(cls: str, times: int = 2) -> bool:
+        return gold >= b.ships[cls].cost.get("gold", 0) * times
+
+    aggression = n.traits.get("aggression", 0)
+    if yard >= 3 and aggression > fp(0.5) and rich("ship_of_the_line"):
+        return "ship_of_the_line"
+    if yard >= 2:
+        at_war = bool(enemies_of(n.world, n.pid))
+        has_ketch = any(s.cls == "bomb_ketch" for f in warships(n) for s in f.ships.values())
+        if at_war and n_ships >= 3 and not has_ketch and n.archetype == "warlord":
+            return "bomb_ketch"
+        if rich("frigate"):
+            return "frigate"
+        return "brigantine"
+    return "sloop"
 
 
 def _war_candidates(n: Npc) -> list[int]:
@@ -310,11 +351,14 @@ def plan_military(n: Npc) -> None:
                 {"type": "fleet_options", "fleet": f.id, "stance": "aggressive"}, "war fleet stance"
             )
 
-    # Build warships.
+    # Build warships (and keep wanting the goods for one waiting on the slipway).
+    for proj in home.ship_queue:
+        if not proj.started and proj.target in b.ships and proj.target != "settlers_barque":
+            _want(n, dict(b.ships[proj.target].cost))
     if n.vigor >= fp(0.3) and has_building(home, "shipyard") and not home.ship_queue:
-        cls = "brigantine" if shipyard_level(home) >= 2 else "sloop"
         target_ships = 3 + mul(fp(6), mul(aggression, n.vigor)) // Q
         n_ships = sum(len(f.ships) for f in ships)
+        cls = warship_class(n, home, n_ships)
         if n_ships < target_ships:
             cost = dict(b.ships[cls].cost)
             if not can_pay(home, cost, n.player if has_building(home, "counting_house") else None):
@@ -395,6 +439,27 @@ def plan_military(n: Npc) -> None:
         return
     enemy = enemies[0]
     targets = list(w.islands_of(enemy))
+    if fleet.mission and fleet.mission.get("type") == "blockade":
+        # Hold the blockade while the fleet can; break off to refit when badly hurt, or
+        # when the island is no longer the enemy's (taken, or peace).
+        from tidewatch.rules.blockade import active_for
+
+        tgt = w.islands.get(int(fleet.mission["island"]))
+        bl = active_for(w, tgt.id) if tgt is not None else None
+        need = int(b.combat["occupation"]["min_marines"])
+        # Starved to surrender with nobody to land: take the tribute, fetch marines.
+        done = (
+            bl is not None
+            and bl.get("tribute") is not None
+            and int(bl["progress"]) >= int(b.combat["blockade"]["surrender_at"])
+            and fleet.marines < need
+        )
+        if tgt is None or tgt.owner not in enemies or _hull_frac(fleet, n) < fp(0.5) or done:
+            n.submit({"type": "cancel_mission", "fleet": fleet.id}, "end the blockade")
+            n.submit(
+                {"type": "move", "fleet": fleet.id, "to": [{"island": home.id}]}, "return to refit"
+            )
+        return
     if fleet.mission:
         # Hunting missions go stale: rethink after 12 Tides or if the war target changed.
         m = fleet.mission
@@ -408,12 +473,19 @@ def plan_military(n: Npc) -> None:
             return  # repairing
         if not targets:
             return
-        # Without marines a warlord can't raid, so it hunts the enemy's shipping instead.
+        nearest = min(targets, key=lambda i: (distance(i.hex, home.hex), i.id))
+        # Without marines a warlord can't raid: it blockades (to starve the island and
+        # take a tribute) with a real squadron, or hunts the enemy's shipping.
         if fleet.marines < 5 or (n.archetype == "corsair" and rng.chance(fp(0.5))):
-            _plunder(n, fleet, enemy)
+            if n.archetype == "warlord" and len(fleet.ships) >= 2:
+                n.submit(
+                    {"type": "blockade", "fleet": fleet.id, "island": nearest.id},
+                    f"blockade {nearest.name}",
+                )
+            else:
+                _plunder(n, fleet, enemy)
             return
-        target = min(targets, key=lambda i: (distance(i.hex, home.hex), i.id))
-        _attack(n, fleet, target)
+        _attack(n, fleet, nearest)
         return
     # Away from home.
     if _hull_frac(fleet, n) < fp(0.6) or (fleet.marines < 5 and n.archetype == "warlord"):
@@ -432,7 +504,17 @@ def plan_military(n: Npc) -> None:
 
 def _attack(n: Npc, fleet: Fleet, target: Island) -> None:
     need = int(n.balance.combat["occupation"]["min_marines"])
-    if target.pop <= occupation_threshold(target, n.balance) and fleet.marines >= need:
+    big = target.pop > occupation_threshold(target, n.balance)
+    from tidewatch.rules.raids import fort_level
+
+    if big and n.archetype == "warlord" and (len(fleet.ships) >= 3 or fort_level(target)):
+        # Too big to storm, and a squadron to spare or a fort that would make raiding
+        # costly: close the harbour and starve it into surrender.
+        n.submit(
+            {"type": "blockade", "fleet": fleet.id, "island": target.id},
+            f"blockade {target.name} until it surrenders",
+        )
+    elif not big and fleet.marines >= need:
         n.submit(
             {"type": "occupy", "fleet": fleet.id, "island": target.id}, f"occupy {target.name}"
         )

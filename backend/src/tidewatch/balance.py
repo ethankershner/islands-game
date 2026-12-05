@@ -126,6 +126,8 @@ class ShipDef:
     build_time: int
     upkeep: int  # fixed-point gold per Tide
     requires_faction: str | None = None
+    bombard: int = 0  # extra fire against forts and towns in a blockade (mortars)
+    role: str = ""  # a one-line description for the shipwright
 
 
 @dataclass(frozen=True)
@@ -269,6 +271,8 @@ def load_balance(directory: Path | str | None = None) -> Balance:
             build_time=int(v["build_time"]),
             upkeep=fp(v["upkeep"]),
             requires_faction=v.get("requires_faction"),
+            bombard=int(v.get("bombard", 0)),
+            role=str(v.get("role", "")),
         )
     mv = shp["movement"]
 

@@ -177,3 +177,50 @@ def test_watched_simulation_and_observer_view(tmp_path: Path) -> None:
     # Not offered outside dev mode: it shows everything.
     shut = TestClient(create_app(tmp_path, dev=False))
     assert shut.get("/api/observer/summary").status_code == 404
+
+
+def test_blockades_are_shown_to_their_parties_and_watchers(tmp_path: Path) -> None:
+    from tidewatch.engine.tide import run_tide
+    from tidewatch.model import Fleet, Ship
+    from tidewatch.rules import diplomacy
+
+    b = load_balance()
+    w = generate_world(5, b, players=3, npcs=0)
+    a, c, d = sorted(w.players)
+    for p in w.players.values():
+        p.protected_until = 0
+    w.wars[diplomacy.war_key(a, c)] = {"since": 0, "declared_by": a}
+    target = w.islands[w.players[c].home_island]  # type: ignore[index]
+    f = Fleet(
+        id=w.new_id(),
+        owner=a,
+        name="Siege",
+        q=target.q,
+        r=target.r,
+        home_island=w.players[a].home_island or 0,
+        stance="aggressive",
+    )
+    for _ in range(2):
+        sid = w.new_id()
+        f.ships[sid] = Ship(sid, "frigate", f"Frigate {sid}", 160, 40)
+    f.mission = {"type": "blockade", "island": target.id}
+    w.fleets[f.id] = f
+    for _ in range(3):
+        run_tide(w, b)
+    store.save_world(tmp_path, w)
+    cl = TestClient(create_app(tmp_path, dev=True))
+    rows = cl.get(f"/api/blockades?player={a}").json()
+    assert len(rows) == 1 and rows[0]["attacker"] == a and rows[0]["end"] is None
+    bid = rows[0]["id"]
+    det = cl.get(f"/api/blockades/{bid}?player={c}").json()
+    assert len(det["history"]) == 3 and det["surrender_at"] == 100
+    assert {s["side"] for s in det["history"][-1]["ships"]} >= {"a"}
+    m = cl.get(f"/api/map?player={c}").json()
+    assert any(i["blockade"] == bid for i in m["islands"])
+    # A captain far away, not part of it, has no news of it.
+    far = cl.get(f"/api/blockades?player={d}").json()
+    if not far:
+        assert cl.get(f"/api/blockades/{bid}?player={d}").status_code == 403
+    # Ship classes carry their roles for the shipwright.
+    r = cl.get("/api/rules").json()["ships"]
+    assert r["bomb_ketch"]["bombard"] > 0 and r["frigate"]["role"]

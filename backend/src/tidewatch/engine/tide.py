@@ -18,6 +18,7 @@ from tidewatch.model import Fleet, World
 from tidewatch.rng import Rng
 from tidewatch.rules import (
     bank,
+    blockade,
     charting,
     combat,
     conquest,
@@ -563,7 +564,7 @@ def phase_island_actions(ctx: TideContext) -> None:
             factions.award_fp(w, isl.owner, fp(b.factions["fp"]["defend_island"]))
     conquest.process_occupations(w, b, ctx.tide, ctx.log)
     conquest.process_colonies(w, b, ctx.tide, ctx.log)
-    ctx.blockaded = raids.update_blockades(w, b, ctx.tide, ctx.log)
+    ctx.blockaded = blockade.update_blockades(w, b, ctx.tide, ctx.log)
     conquest.check_eliminations(w, b, ctx.tide, ctx.log)
 
 

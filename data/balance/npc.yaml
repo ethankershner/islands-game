@@ -31,7 +31,7 @@ vigor:
   no_colonies_below: 0.5
 
 colonize:                        # NPC expansion (npc/colonize.py)
-  max_islands: {builder: 5, warlord: 4, trader: 3, diplomat: 3, schemer: 3, corsair: 2}
+  max_islands: {builder: 5, warlord: 2, trader: 3, diplomat: 3, schemer: 3, corsair: 1}   # warlords take islands by force instead
   start_chance: {builder: 0.25, warlord: 0.15, trader: 0.12, diplomat: 0.10, schemer: 0.10, corsair: 0.05}
   range: 10                      # hexes from home
   distance_penalty: 2            # target score per hex away

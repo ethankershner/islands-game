@@ -46,9 +46,16 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
 - **Everyone:** at war, NPCs build a Barracks and a Fort and train soldiers. Their merchants
   switch to Evasive and surrender cargo rather than fight. They seek peace after a while
   (sooner when losing, or when peaceful by nature), and accept peace offers.
-- **Warlords:** build a Shipyard (later level 2), warships and marines, and merge their
-  warships into a war fleet. When strong enough (Vigor ≥ 0.5), they declare war on a weaker
-  captain within 14 hexes, raid them, and occupy islands whose population falls low enough.
+- **Warlords:** build a Shipyard (later level 2, and level 3 at Hall L3), warships and
+  marines, and merge their warships into a war fleet. They lay down the biggest ship the yard
+  and purse allow: a ship of the line for a rich, aggressive captain with a great yard,
+  frigates once they can afford two, brigantines otherwise, and one bomb ketch for a fleet at
+  war. When strong enough (Vigor ≥ 0.5), they declare war on a weaker captain within 14
+  hexes, raid them, and occupy islands whose population falls low enough.
+  An island too big to storm, with a fort or against three ships or more, is **blockaded**
+  instead, as is any target when the fleet has no marines. The fleet holds the blockade
+  until it falls below half hull, the island changes hands, or peace comes. A siege that
+  reaches 100% with no marines aboard takes its tribute and goes home for marines.
 - **Corsairs:** pick a rich captain within 14 hexes (Vigor ≥ 0.3), hunt their shipping
   near their Free Port, and raid their islands when carrying marines. Until the Brotherhood
   faction exists (M4), they wage ordinary wars.
@@ -58,10 +65,11 @@ Vigor only changes the NPC AI's **strategy weights** (how much it spends on expa
   island within 10 hexes (size, deposits, land and fishing, minus distance and rival
   flags), builds a Settler's Barque, embarks 40 colonists, loads the Founding Kit (buying
   what it lacks), and sails. One colony at a time; Builders want up to 5 islands,
-  Corsairs 2 (+1 if greedy). Colonies then build for themselves from their own stores.
-- **Known limitation:** in 200–300 Tide simulations, NPC wars are skirmishes. Raids and
-  battles happen, but no NPC has yet taken an island. NPC navies are mostly Sloops, because
-  bigger warships need an upgraded Hall and Shipyard and are expensive to supply.
+  Warlords 2 and Corsairs 1 (they take islands by force instead), +1 if greedy. Colonies then build for themselves from their own stores.
+- **Known limitation:** in NPC-only worlds, war comes late. In a 450-Tide watched simulation
+  (seed 77) the first war came around Tide 250, then 15 wars and 11 blockades followed, but
+  still no NPC took an island. Navies stay small: warships wait on cannon and canvas, which
+  NPCs buy rather than make, and expansion competes for the same gold.
 
 ### NPC politics (M4)
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from tidewatch.balance import Balance
 from tidewatch.fixed import Q, fp, mul, ratio
 from tidewatch.model import Island
+from tidewatch.rules import blockade
 from tidewatch.rules.buildings import add_goods, output_mult, storage_cap, workers_needed
 
 
@@ -74,6 +75,7 @@ def production_modifier(
         mod += fp(balance.combat["raid"]["ravaged_production"])
     if island.flags.get("unrest_until", -1) > tide:
         mod += fp(balance.combat["occupation"]["unrest_production"])
+    mod -= blockade.production_cut(island, balance)
     return max(0, mod)
 
 
@@ -110,6 +112,11 @@ def run_production(
             mul(mul(mul(g.base, output_mult(b.level, balance)), staffing), mod),
             _source_mult(island, g.source, g.resource),
         )
+        if g.resource == "food" and island.flags.get("blockade_tides"):
+            # A blockade stops the fishing and, Tide by Tide, eats into the harvest.
+            if g.source == "fishing" and blockade.fishing_stopped(island, balance):
+                amount = 0
+            amount = mul(amount, blockade.food_modifier(island, balance))
         if amount > 0:
             add_goods(island.storage, g.resource, amount)
             add_goods(result.gathered, g.resource, amount)

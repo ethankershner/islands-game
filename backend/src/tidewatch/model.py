@@ -514,6 +514,9 @@ class World:
     peace_offers: dict[str, int] = field(default_factory=dict)  # "from:to" -> Tide offered
     battles: dict[int, dict[str, Any]] = field(default_factory=dict)  # ongoing battles
     occupations: dict[int, dict[str, int]] = field(default_factory=dict)  # island -> state
+    # Blockades, ongoing and recently ended, by id (rules/blockade.py): each keeps a
+    # per-Tide record of ships, siege progress and events for the blockade view.
+    blockades: dict[int, dict[str, Any]] = field(default_factory=dict)
     chronicle: list[dict[str, Any]] = field(default_factory=list)
     # Pairs of fleets that met without a battle (escape/surrender): "lo:hi" fleet ids -> Tide.
     parleys: dict[str, int] = field(default_factory=dict)
@@ -587,6 +590,7 @@ class World:
             "peace_offers": dict(sorted(self.peace_offers.items())),
             "battles": {str(k): v for k, v in sorted(self.battles.items())},
             "occupations": {str(k): v for k, v in sorted(self.occupations.items())},
+            "blockades": {str(k): v for k, v in sorted(self.blockades.items())},
             "chronicle": list(self.chronicle),
             "parleys": dict(sorted(self.parleys.items())),
             "factions": [f.to_dict() for _, f in sorted(self.factions.items())],
@@ -639,6 +643,7 @@ class World:
         w.occupations = {
             int(k): {str(a): int(b) for a, b in v.items()} for k, v in d["occupations"].items()
         }
+        w.blockades = {int(k): v for k, v in d.get("blockades", {}).items()}
         w.chronicle = list(d["chronicle"])
         w.parleys = {str(k): int(v) for k, v in d.get("parleys", {}).items()}
         for fd in d.get("factions", []):
